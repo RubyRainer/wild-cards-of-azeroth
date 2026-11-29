@@ -24,7 +24,11 @@ namespace HordesOfAzeroth.Launcher
 
         public static void OpenFolder(string path) => Open(path);
 
-        public static void OpenUrl(string url) => Open(url);
+        public static void OpenUrl(string url)
+        {
+            if (!string.IsNullOrEmpty(url))
+                Open(url);
+        }
 
         public static void ShowFile(string file)
         {

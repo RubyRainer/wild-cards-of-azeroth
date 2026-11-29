@@ -1,8 +1,14 @@
 # Third-party notices
 
-Hordes of Azeroth is licensed under the GNU General Public License v3.0 (see `LICENSE`). It builds on, ships with or downloads the following projects, each under its own licence.
+Wild Cards of Azeroth is licensed under the GNU General Public License v3.0 (see `LICENSE`). It is a fork of
+[Hordes of Azeroth](https://github.com/jonhaldors/hordes-of-azeroth) by jonhaldors (GPL-3.0), whose launcher,
+tools and parts of whose addon and client code it builds on, and it builds on, ships with or downloads the
+following projects, each under its own licence.
 
-Hordes of Azeroth is not affiliated with or endorsed by Blizzard Entertainment. It contains no Blizzard files: the game client is our own build of benilla, which reads the player's own World of Warcraft 1.12.1 data, and the launcher builds everything else it needs from that data on the player's PC.
+Wild Cards of Azeroth is not affiliated with or endorsed by Blizzard Entertainment, or by the Hordes of Azeroth,
+VMaNGOS or benilla projects. It contains no Blizzard files: the game client is a build of benilla, which reads
+the player's own World of Warcraft 1.12.1 data, and the launcher builds everything else it needs from that
+data on the player's PC.
 
 | Project | Used for | Licence | Source |
 | --- | --- | --- | --- |

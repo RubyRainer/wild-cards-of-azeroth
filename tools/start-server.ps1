@@ -11,7 +11,8 @@ if (Test-DbUp) {
     Start-Quoted (Join-Path $MariaDir 'bin\mariadbd.exe') @(
         "--defaults-file=$(Join-Path $ConfigDir 'mariadb.ini')",
         "--basedir=$MariaDir",
-        "--datadir=$MariaData"
+        "--datadir=$MariaData",
+        "--port=$DbPort"
     ) $MariaDir 'Hidden' | Out-Null
     Wait-Until { Test-DbUp } 60 'MariaDB'
 }
@@ -35,6 +36,8 @@ if (Get-Process mangosd -ErrorAction SilentlyContinue) {
         Test-PortOpen 8085
     } 300 'mangosd (port 8085)'
 }
+
+& "$PSScriptRoot\start-agent.ps1"
 
 Write-Host 'Server ready on 127.0.0.1'
 if ($Play) { & "$PSScriptRoot\launch-client.ps1" }

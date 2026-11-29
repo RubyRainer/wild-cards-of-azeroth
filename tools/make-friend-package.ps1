@@ -1,0 +1,211 @@
+# Builds the Wild Cards of Azeroth download for friends:
+#
+#   release\<version>\WildCards-<version>.zip
+#     WildCardsLauncher.exe     the launcher (installs, plays, hosts, joins)
+#     WildCards-files\          the release files it installs from (manifest.json + packages)
+#     README.txt                what a friend does with it
+#     LICENSE, THIRD-PARTY-NOTICES.md, SOURCE.txt
+#
+# Uses what is already built in this tree (server\run, the client, the addon)
+# and dumps the world database as it is now, so build and test first. No
+# Blizzard files go in: maps, icons and the like are made on each friend's PC
+# from their own World of Warcraft 1.12.1.
+#
+#   tools\make-friend-package.ps1 [-Version 0.1.0] [-Repository owner/repo]
+#
+# -Repository makes the launcher look for updates on that GitHub repository's
+# releases (and the package URLs point there); without it, the launcher only
+# installs from the WildCards-files folder next to it.
+param(
+    [string]$Version = '',
+    [string]$Repository = ''
+)
+. "$PSScriptRoot\common.ps1"
+
+if (-not $Version) { $Version = (Get-Content (Join-Path $RepoRoot 'VERSION') -Raw).Trim() }
+if (-not (Test-DbUp)) { throw 'MariaDB is not running (tools\start-server.ps1 -DatabaseOnly starts it); the world database is dumped from it.' }
+
+$release = Join-Path $RepoRoot "release\$Version"
+$stage = Join-Path $release 'stage'
+$files = Join-Path $release 'WildCards-files'
+if (Test-Path $release) { Remove-Item $release -Recurse -Force }
+New-Item -ItemType Directory -Force $stage, $files | Out-Null
+
+$client = Join-Path $RepoRoot 'client\target\release\WildCardsOfAzeroth.exe'
+foreach ($needed in @((Join-Path $RunDir 'mangosd.exe'), (Join-Path $RunDir 'realmd.exe'), $client)) {
+    if (-not (Test-Path $needed)) { throw "$needed is missing: build the server and the client (tools\build-client.ps1) first." }
+}
+
+function Get-Sha256([string]$Path) { (Get-FileHash $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+
+$runtimeDlls = 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'
+function Copy-Runtime([string]$Target) {
+    foreach ($dll in $runtimeDlls) { Copy-Item (Join-Path $env:WINDIR "System32\$dll") (Join-Path $Target $dll) -Force }
+}
+
+# ---- Stage each package as the folder tree it unpacks to (game folder root) --
+
+function New-Package([string]$Name) {
+    $dir = Join-Path $stage $Name
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    return $dir
+}
+
+function Copy-Into([string]$PackageDir, [string]$Source, [string]$Relative) {
+    $target = Join-Path $PackageDir $Relative
+    New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+    Copy-Item $Source $target -Force
+}
+
+Write-Host '=== Launcher'
+$launcherOut = Join-Path $stage 'launcher-build'
+& dotnet publish (Join-Path $RepoRoot 'tools\launcher\WildCardsLauncher.csproj') -c Release -r win-x64 -nologo -v q "-p:Repository=$Repository" -o $launcherOut
+if ($LASTEXITCODE -ne 0) { throw 'The launcher build failed.' }
+$launcherExe = Join-Path $launcherOut 'WildCardsLauncher.exe'
+$pkg = New-Package 'launcher'
+Copy-Into $pkg $launcherExe 'WildCardsLauncher.exe'
+
+Write-Host '=== Client'
+$pkg = New-Package 'client'
+Copy-Into $pkg $client 'WildCardsOfAzeroth.exe'
+Copy-Into $pkg (Join-Path $RepoRoot 'client\LICENSE-MIT') 'licenses\benilla-LICENSE-MIT'
+Copy-Into $pkg (Join-Path $RepoRoot 'client\LICENSE-APACHE') 'licenses\benilla-LICENSE-APACHE'
+
+Write-Host '=== Addon'
+$pkg = New-Package 'addon'
+Get-ChildItem (Join-Path $RepoRoot 'Interface\AddOns\WildCards') -File | Where-Object { $_.Name -ne 'WCIcons.lua' } | ForEach-Object {
+    Copy-Into $pkg $_.FullName "Interface\AddOns\WildCards\$($_.Name)"
+}
+
+Write-Host '=== Server'
+$pkg = New-Package 'server'
+foreach ($file in 'mangosd.exe', 'realmd.exe', 'libeay32.dll', 'libmySQL.dll', 'mangosd.conf.dist', 'realmd.conf.dist') {
+    Copy-Into $pkg (Join-Path $RunDir $file) "server\run\$file"
+}
+Copy-Runtime (Join-Path $pkg 'server\run')
+
+$pkg = New-Package 'extractors'
+foreach ($file in 'MapExtractor.exe', 'VMapExtractor.exe', 'VMapAssembler.exe', 'MoveMapGenerator.exe', 'config.json', 'offmesh.txt') {
+    Copy-Into $pkg (Join-Path $RunDir "Extractors\$file") "server\run\Extractors\$file"
+}
+Get-ChildItem (Join-Path $RunDir 'Extractors') -Filter *.dll -ErrorAction SilentlyContinue | ForEach-Object { Copy-Into $pkg $_.FullName "server\run\Extractors\$($_.Name)" }
+Copy-Runtime (Join-Path $pkg 'server\run\Extractors')
+
+Write-Host '=== Config'
+$pkg = New-Package 'config'
+foreach ($file in 'mangosd.overrides.conf', 'realmd.overrides.conf', 'mariadb.ini', 'create-databases.sql', 'navtiles.json') {
+    Copy-Into $pkg (Join-Path $ConfigDir $file) "config\$file"
+}
+Set-Content -Path (Join-Path $pkg 'VERSION') -Value $Version -Encoding ascii -NoNewline
+
+Write-Host '=== Databases'
+$dump = Join-Path $RepoRoot 'server\downloads\db\mysql-dump'
+$pkg = New-Package 'base-db'
+foreach ($file in 'logon.sql', 'characters.sql', 'logs.sql') { Copy-Into $pkg (Join-Path $dump $file) "server\sql\$file" }
+
+$pkg = New-Package 'migrations'
+Get-ChildItem (Join-Path $ServerDir 'core\sql\migrations') -Filter *.sql | Where-Object { $_.BaseName -match '_(characters|logon|logs)$' } | ForEach-Object {
+    Copy-Into $pkg $_.FullName "server\sql\migrations\$($_.Name)"
+}
+
+$pkg = New-Package 'world-db'
+$worldSql = Join-Path $pkg 'server\sql\world.sql'
+New-Item -ItemType Directory -Force (Split-Path $worldSql) | Out-Null
+& (Join-Path $MariaDir 'bin\mariadb-dump.exe') @DbRootArgs --skip-dump-date --order-by-primary --single-transaction --ignore-table-data=mangos.variables "--result-file=$worldSql" mangos
+if ($LASTEXITCODE -ne 0) { throw 'Dumping the world database failed.' }
+
+# ---- Zip the packages and write the manifest ----------------------------------
+
+$tag = "v$Version"
+$packages = @()
+foreach ($dir in Get-ChildItem $stage -Directory | Where-Object { $_.Name -ne 'launcher-build' }) {
+    $name = $dir.Name
+    $zipName = "$name-$Version.zip"
+    $zip = Join-Path $files $zipName
+    Write-Host "=== Packing $zipName"
+    $entries = Get-ChildItem $dir.FullName -Recurse -File | Sort-Object FullName | ForEach-Object {
+        [ordered]@{
+            path = $_.FullName.Substring($dir.FullName.Length + 1).Replace('\', '/')
+            size = $_.Length
+            sha256 = Get-Sha256 $_.FullName
+        }
+    }
+    Compress-Archive -Path (Join-Path $dir.FullName '*') -DestinationPath $zip -CompressionLevel Optimal
+    $contentHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($entries | ForEach-Object { "$($_.path):$($_.sha256)" }) -join "`n")))) -Algorithm SHA256).Hash.ToLowerInvariant()
+    $url = if ($Repository) { "https://github.com/$Repository/releases/download/$tag/$zipName" } else { "https://localhost/wildcards/$zipName" }
+    $packages += [ordered]@{
+        name = $name
+        url = $url
+        sha256 = Get-Sha256 $zip
+        size = (Get-Item $zip).Length
+        contentHash = $contentHash
+        release = $tag
+        files = @($entries)
+    }
+}
+
+$navTiles = (Get-Content (Join-Path $ConfigDir 'navtiles.json') -Raw | ConvertFrom-Json).groups
+$notes = "First Wild Cards of Azeroth release: card picks every level, stat cards every 5 levels, rage/mana/energy for every class, friendly factions, hosting your world for friends with a lobby code, and the host's GM menu."
+$manifest = [ordered]@{
+    version = $Version
+    productName = 'Wild Cards of Azeroth'
+    realmName = 'Wild Cards of Azeroth'
+    releaseNotes = @([ordered]@{ version = $Version; notes = $notes })
+    packages = $packages
+    thirdParty = @(
+        [ordered]@{
+            name = 'MariaDB'
+            url = 'https://archive.mariadb.org/mariadb-11.4.13/winx64-packages/mariadb-11.4.13-winx64.zip'
+            sha256 = 'd62986d433eeebfde218560b276103831604a61e929e87f1a17f5aebd80257e2'
+            size = 95024126
+            install = [ordered]@{ unzipTo = 'server/mariadb'; stripTopFolder = $true }
+        }
+    )
+    navTiles = @($navTiles)
+}
+$manifest | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $files 'manifest.json') -Encoding utf8
+
+# ---- The friend download ---------------------------------------------------------
+
+Copy-Item $launcherExe (Join-Path $release 'WildCardsLauncher.exe')
+Copy-Item (Join-Path $RepoRoot 'LICENSE') (Join-Path $release 'LICENSE')
+Copy-Item (Join-Path $RepoRoot 'THIRD-PARTY-NOTICES.md') (Join-Path $release 'THIRD-PARTY-NOTICES.md')
+@"
+Wild Cards of Azeroth $Version
+==============================
+
+You need your own World of Warcraft 1.12.1 (build 5875) game folder.
+
+1. Make a COPY of your World of Warcraft 1.12.1 folder for Wild Cards
+   (don't use one that has another mod or private server set up in it).
+2. Unzip this download INTO that copy, so WildCardsLauncher.exe sits next to WoW.exe.
+3. Double-click WildCardsLauncher.exe and click Install. It sets everything up
+   from your own game files (the first install takes a while: it reads the maps).
+4. Click Play.
+
+Playing with friends: in game press Esc > Wild Cards Lobby.
+  - Host my world: gives you a code to send your friends. You get GM powers in your world.
+  - Join a friend: type their code to play in their world.
+If your friends can't reach you over the internet, forward TCP port 3725 on your router
+to your PC, or all use a VPN like Tailscale or ZeroTier and share the VPN code.
+
+Wild Cards of Azeroth is free software (GPL), built on Hordes of Azeroth, VMaNGOS and benilla.
+It is not made or supported by Blizzard Entertainment and contains no Blizzard files.
+"@ | Set-Content (Join-Path $release 'README.txt') -Encoding utf8
+@"
+Wild Cards of Azeroth is free software. The programs in this download are built from:
+
+  - the Wild Cards launcher, addon and tools (GPL-3.0; a fork of Hordes of Azeroth by jonhaldors)
+  - the Wild Cards server (GPL-2.0; a fork of VMaNGOS, https://github.com/vmangos/core)
+  - the Wild Cards client (MIT or Apache-2.0; a fork of benilla, https://github.com/samwhosung/benilla)
+
+You can ask the person who gave you this download for the exact source code of
+this version, as the GPL lets you; they will publish it with each release.
+"@ | Set-Content (Join-Path $release 'SOURCE.txt') -Encoding utf8
+
+$friendZip = Join-Path $release "WildCards-$Version.zip"
+Compress-Archive -Path (Join-Path $release 'WildCardsLauncher.exe'), $files, (Join-Path $release 'README.txt'), (Join-Path $release 'LICENSE'), (Join-Path $release 'THIRD-PARTY-NOTICES.md'), (Join-Path $release 'SOURCE.txt') -DestinationPath $friendZip -CompressionLevel Optimal
+Remove-Item $stage -Recurse -Force
+
+$size = '{0:N0} MB' -f ((Get-Item $friendZip).Length / 1MB)
+Write-Host "=== Done: $friendZip ($size)"

@@ -67,7 +67,7 @@ namespace HordesOfAzeroth.Launcher
             Loc.Key("Download the game files"),
             Loc.Key("Set up the game"),
             Loc.Key("Read the maps"),
-            Loc.Key("Build the spell effects"),
+            Loc.Key("Build the card icons"),
             Loc.Key("Set up the database"),
         };
 
@@ -103,6 +103,7 @@ namespace HordesOfAzeroth.Launcher
         static readonly Dictionary<string, string> RenamedSteps = new Dictionary<string, string>
         {
             { "Patch the game", "Set up the game" },
+            { "Build the spell effects", "Build the card icons" },
         };
 
         static string CurrentStepName(string step) => RenamedSteps.TryGetValue(step, out string renamed) ? renamed : step;
@@ -124,7 +125,7 @@ namespace HordesOfAzeroth.Launcher
             Loc.Key("Back up your characters"),
             Loc.Key("Download the update"),
             Loc.Key("Set up the game"),
-            Loc.Key("Rebuild the spell effects"),
+            Loc.Key("Rebuild the card icons"),
             Loc.Key("Update the database"),
         };
 
@@ -134,7 +135,7 @@ namespace HordesOfAzeroth.Launcher
             Loc.Key("Download the missing files"),
             Loc.Key("Set up the game"),
             Loc.Key("Read the maps"),
-            Loc.Key("Rebuild the spell effects"),
+            Loc.Key("Rebuild the card icons"),
             Loc.Key("Check the database"),
         };
 
@@ -146,11 +147,11 @@ namespace HordesOfAzeroth.Launcher
             { "Download the game files", Loc.Key("Downloading the game files") },
             { "Set up the game", Loc.Key("Setting up the game") },
             { "Read the maps", Loc.Key("Reading the maps") },
-            { "Build the spell effects", Loc.Key("Building the spell effects") },
+            { "Build the card icons", Loc.Key("Building the card icons") },
             { "Set up the database", Loc.Key("Setting up the database") },
             { "Back up your characters", Loc.Key("Backing up your characters") },
             { "Download the update", Loc.Key("Downloading the update") },
-            { "Rebuild the spell effects", Loc.Key("Rebuilding the spell effects") },
+            { "Rebuild the card icons", Loc.Key("Rebuilding the card icons") },
             { "Update the database", Loc.Key("Updating the database") },
         };
 
@@ -282,7 +283,7 @@ namespace HordesOfAzeroth.Launcher
         void RefuseDevelopmentTree()
         {
             if (m_folder.IsDevelopmentTree)
-                throw new InvalidOperationException(Loc.T("This folder is a Hordes of Azeroth source checkout. Install the game into a separate copy of World of Warcraft 1.12.1 instead."));
+                throw new InvalidOperationException(Loc.T("This folder is a Wild Cards of Azeroth source checkout. Install the game into a separate copy of World of Warcraft 1.12.1 instead."));
         }
 
         public async Task InstallAsync(Manifest manifest, IProgress<InstallProgress> progress, CancellationToken cancel)
@@ -567,8 +568,8 @@ namespace HordesOfAzeroth.Launcher
             }
         }
 
-        public static readonly string LauncherFileName = Platform.Exe("HoALauncher");
-        static readonly string[] RetiredLauncherNames = Platform.IsWindows ? new[] { "HordesOfAzerothLauncher.exe" } : new string[0];
+        public static readonly string LauncherFileName = Platform.Exe("WildCardsLauncher");
+        static readonly string[] RetiredLauncherNames = new string[0];
 
         public static void RemoveOldLauncher()
         {
@@ -717,14 +718,16 @@ namespace HordesOfAzeroth.Launcher
             await Folders.DeleteAsync(Path.Combine(DataDir, "Buildings"), cancel);
         }
 
+        // Wild Cards: the addon's card icon table from this PC's SpellIcon.dbc
+        // (CardIcons), in place of Hordes of Azeroth's spell effects patch.
         async Task BuildSpellEffectsAsync(CancellationToken cancel)
         {
             string root = m_folder.Root;
-            await Task.Run(() => Kit.Build(root), cancel);
+            await Task.Run(() => CardIcons.Build(root), cancel);
             MarkSpellEffectsBuilt();
         }
 
-        string SpellEffectsKey => typeof(Kit).Assembly.ManifestModule.ModuleVersionId.ToString("N") + "+" + InstalledHash(SpellEffectsPackage) + "+" + PlayerPatchesKey();
+        string SpellEffectsKey => "card-icons-1+" + InstalledHash("addon");
 
         string PlayerPatchesKey()
         {
@@ -744,7 +747,7 @@ namespace HordesOfAzeroth.Launcher
 
         bool SpellEffectsBuilt()
         {
-            if (!File.Exists(Path.Combine(m_folder.Data, Kit.PatchName)) || !SpellEffectFiles.All(f => File.Exists(Path.Combine(m_folder.Root, f))))
+            if (!File.Exists(CardIcons.TargetFile(m_folder.Root)))
                 return false;
             if (AppliedPackages().TryGetValue(SpellEffectsApplied, out string built))
                 return built == SpellEffectsKey;
@@ -854,6 +857,8 @@ namespace HordesOfAzeroth.Launcher
             progress.Report(new InstallProgress { Step = step, Detail = Loc.T("creating your account"), Fraction = 0.85, Fixing = true });
             await m_server.StartAsync(new Progress<string>(_ => { }), cancel);
             await m_server.RunConsoleAsync("account create player player");
+            // Wild Cards: this PC's own account hosts its world, with full GM powers there.
+            await m_server.RunConsoleAsync("account set gmlevel player 6");
             bool created = await PlayerAccountExistsAsync();
             await m_server.StopAsync();
             if (!created)

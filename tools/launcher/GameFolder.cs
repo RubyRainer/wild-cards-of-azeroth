@@ -15,7 +15,7 @@ namespace HordesOfAzeroth.Launcher
         public string ServerLogs => Path.Combine(Server, "logs");
         public string MariaDb => Path.Combine(Server, "mariadb");
         public string MariaDbData => Path.Combine(Server, "mariadb-data");
-        public string LauncherData => Path.Combine(Root, "HordesOfAzeroth");
+        public string LauncherData => Path.Combine(Root, "WildCards");
         public string VersionFile => Path.Combine(Root, "VERSION");
         public string LatestVersionFile => Path.Combine(ServerRun, "latest-version.txt");
         public string ConfigWtf => Path.Combine(Root, "WTF", "Config.wtf");
@@ -48,7 +48,7 @@ namespace HordesOfAzeroth.Launcher
         public bool IsDevelopmentTree => Directory.Exists(Path.Combine(Root, ".git"));
         public bool HasClient => File.Exists(WowExe) && Directory.Exists(Data);
 
-        public string GameExeName => Platform.IsWindows ? "HordesOfAzeroth.exe" : "HordesOfAzeroth.x86_64";
+        public string GameExeName => Platform.IsWindows ? "WildCardsOfAzeroth.exe" : "WildCardsOfAzeroth.x86_64";
 
         public string GameExe => Path.Combine(Root, GameExeName);
 

@@ -8,8 +8,8 @@ namespace HordesOfAzeroth.Launcher
 {
     static class DatabasePorts
     {
-        public const int Preferred = 3306;
-        static readonly int[] Fallbacks = { 13306, 23306, 33306, 43306, 53306 };
+        public const int Preferred = 3307;   // Wild Cards: not 3306 (often taken) or Hordes of Azeroth's 13306
+        static readonly int[] Fallbacks = { 13307, 23307, 33307, 43307, 53307 };
 
         static string SavedFile(GameFolder folder) => Path.Combine(folder.LauncherData, "database-port.txt");
 

@@ -11,19 +11,24 @@ namespace HordesOfAzeroth.Launcher
 {
     sealed class GameClient
     {
-        const string OwnAddon = "HordesOfAzeroth";
+        const string OwnAddon = "WildCards";
         const string OldBindingsFile = "bindings-cache.wtf";
 
         readonly GameFolder m_folder;
         StreamWriter m_log;
         Process m_started;
+        Account m_account;
 
         public GameClient(GameFolder folder)
         {
             m_folder = folder;
         }
 
-        string RealmName => new UpdateCheck(m_folder).LoadCached()?.RealmName ?? "Hordes of Azeroth";
+        // The lobby's local API (hosting and joining from inside the game).
+        public string LobbySecret { get; set; } = "";
+        public int LobbyPort { get; set; } = 3727;
+
+        string RealmName => new UpdateCheck(m_folder).LoadCached()?.RealmName ?? "Wild Cards of Azeroth";
 
         public string ProcessName => Platform.IsWindows ? Path.GetFileNameWithoutExtension(m_folder.GameExeName) : m_folder.GameExeName;
 
@@ -38,16 +43,9 @@ namespace HordesOfAzeroth.Launcher
             if (!File.Exists(m_folder.GameExe))
                 throw new FileNotFoundException(Loc.T("{0} is missing. {1}", m_folder.GameExeName, LocalServer.RepairAdvice));
 
-            Directory.CreateDirectory(m_folder.GlueXml);
-            File.WriteAllLines(Path.Combine(m_folder.GlueXml, "BonkAccount.lua"), new[]
-            {
-                $"BONK_ACCOUNT = {LuaString(account.Login)};",
-                $"BONK_PASSWORD = {LuaString(account.Password)};",
-                $"HOA_LANGUAGE = {LuaString(GameConfig.ReadLanguage(m_folder))};",
-            }, new UTF8Encoding(false));
-            string stats = Path.Combine(m_folder.GlueXml, "BonkStats.lua");
-            if (!File.Exists(stats))
-                File.WriteAllLines(stats, new[] { "BONK_STATS = nil;" }, new UTF8Encoding(false));
+            // The client logs in by itself with this account (WOW_USER and WOW_PASS
+            // at start, below), on the stock login screens.
+            m_account = account;
 
             ClearObjectCache();
             InstallAddon();
@@ -171,6 +169,16 @@ namespace HordesOfAzeroth.Launcher
                 CreateNoWindow = true,
             };
             info.EnvironmentVariables["WOW_DATA"] = m_folder.Data;
+            info.EnvironmentVariables["WOW_HOST"] = "127.0.0.1";
+            info.EnvironmentVariables["BENILLA_HOME"] = m_folder.ClientState;
+            if (m_account != null)
+            {
+                info.EnvironmentVariables["WOW_USER"] = m_account.Login;
+                info.EnvironmentVariables["WOW_PASS"] = m_account.Password;
+                info.EnvironmentVariables["WOW_ALLOW_ACCOUNT"] = "1";
+            }
+            info.EnvironmentVariables["WC_AGENT_SECRET"] = LobbySecret ?? "";
+            info.EnvironmentVariables["WC_AGENT_PORT"] = LobbyPort.ToString();
             if (UseDirectX12 && Platform.IsWindows)
                 info.EnvironmentVariables["WGPU_BACKEND"] = "dx12";
             Directory.CreateDirectory(Path.GetDirectoryName(m_folder.ClientLog));

@@ -9,7 +9,7 @@ namespace HordesOfAzeroth.Launcher
 {
     static class Program
     {
-        const string InstanceName = "HordesOfAzerothLauncher";
+        const string InstanceName = "WildCardsOfAzerothLauncher";
         const string ShowPipe = InstanceName + ".Show";
         const int RestartWaitMs = 3000;
         const int ShowConnectMs = 1000;
@@ -26,6 +26,14 @@ namespace HordesOfAzeroth.Launcher
             int source = Array.IndexOf(args, "--source");
             if (source >= 0 && source + 1 < args.Length)
                 UpdateCheck.LocalSource = args[source + 1];
+            else
+            {
+                // Wild Cards: the friend download puts its release files in a
+                // WildCards-files folder next to the launcher; install from it.
+                string files = Path.Combine(AppContext.BaseDirectory, "WildCards-files");
+                if (File.Exists(Path.Combine(files, Platform.ManifestName)))
+                    UpdateCheck.LocalSource = files;
+            }
             s_single = new Mutex(true, InstanceName, out bool first);
             if (!first && !OwnAfterRestart())
             {

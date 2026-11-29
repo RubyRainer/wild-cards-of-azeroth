@@ -15,10 +15,10 @@ labels: bug
 2.
 
 **Version**
-The patch shown at the bottom of the launcher (for example "Patch 0.1 installed"):
+The patch shown at the bottom of the launcher (for example "0.1.0"):
 
 **Logs**
-The launcher's **Report a bug** link saved a zip named "Hordes of Azeroth logs …" on your desktop. Drag it into this box. (The ⋯ menu's "Save logs to the desktop" makes a fresh one.)
+The launcher's **Report a bug** link saved a zip named "Wild Cards of Azeroth logs …" on your desktop. Drag it into this box. (The ⋯ menu's "Save logs to the desktop" makes a fresh one.)
 
 **Screenshot**
 If it's something you can see, a screenshot helps a lot.

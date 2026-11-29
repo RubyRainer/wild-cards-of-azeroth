@@ -10,7 +10,11 @@ $MariaDir  = Join-Path $ServerDir 'mariadb'
 $MariaData = Join-Path $ServerDir 'mariadb-data'
 
 $DbHost = '127.0.0.1'
-$DbPort = 3306
+# Keep in sync with config/mariadb.ini and the *.Info lines in config/*.overrides.conf.
+$DbPort = 3307
+# WC_DB_PORT runs this tree's database on another port, e.g. to build a release
+# while a separate test install has 3307.
+if ($env:WC_DB_PORT) { $DbPort = [int]$env:WC_DB_PORT }
 $DbRootArgs = @('--skip-ssl', '-h', $DbHost, '-P', $DbPort, '-u', 'root', '-proot')
 
 function Test-PortOpen([int]$Port) {

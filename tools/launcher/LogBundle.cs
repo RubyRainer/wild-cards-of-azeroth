@@ -13,7 +13,7 @@ namespace HordesOfAzeroth.Launcher
         const long MaxBytesPerFile = 2 * 1024 * 1024;
         const int NewestCrashes = 3;
         static readonly string[] SkippedLogs = { "Chat.log", "WoWChatLog.txt" };
-        static readonly string[] GamePrograms = { "mangosd.exe", "realmd.exe", "mariadbd.exe", "HordesOfAzeroth.exe", "HoALauncher.exe", "WoW.exe" };
+        static readonly string[] GamePrograms = { "mangosd.exe", "realmd.exe", "mariadbd.exe", "WildCardsOfAzeroth.exe", "WildCardsLauncher.exe", "WoW.exe" };
         static readonly string[] PrivateEventLines = { "User:", "User Name:", "Computer:" };
         const int NewestCrashEvents = 10;
 
@@ -22,7 +22,7 @@ namespace HordesOfAzeroth.Launcher
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if (string.IsNullOrEmpty(desktop) || !Directory.Exists(desktop))
                 desktop = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            return SaveTo(folder, Path.Combine(desktop, $"Hordes of Azeroth logs {DateTime.Now:yyyy-MM-dd HH.mm}.zip"), "bug report");
+            return SaveTo(folder, Path.Combine(desktop, $"Wild Cards of Azeroth logs {DateTime.Now:yyyy-MM-dd HH.mm}.zip"), "bug report");
         }
 
         public static string SaveTo(GameFolder folder, string zip, string reason)

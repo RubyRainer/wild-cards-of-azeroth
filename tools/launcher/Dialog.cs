@@ -33,7 +33,7 @@ namespace HordesOfAzeroth.Launcher
             bool confirmed = false;
             Window window = new Window
             {
-                Title = Loc.T("Hordes of Azeroth"),
+                Title = Loc.T("Wild Cards of Azeroth"),
                 Width = Width,
                 SizeToContent = SizeToContent.Height,
                 CanResize = false,

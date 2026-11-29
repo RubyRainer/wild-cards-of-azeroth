@@ -5,7 +5,7 @@
         Width="560" SizeToContent="Height"
         CanResize="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Icon="avares://HoALauncher/art/icon.ico"
+        Icon="avares://WildCardsLauncher/art/icon.ico"
         Background="{StaticResource Bar}"
         Foreground="{StaticResource Text}"
         UseLayoutRounding="True">

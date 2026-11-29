@@ -1,5 +1,12 @@
 . "$PSScriptRoot\common.ps1"
 
+# The lobby agent first: closing it stops hosting and closes the router port.
+foreach ($proc in Get-Process WildCardsAgent -ErrorAction SilentlyContinue) {
+    Write-Host 'Stopping the lobby agent...'
+    $proc.Kill()
+    $proc.WaitForExit()
+}
+
 foreach ($name in 'mangosd', 'realmd') {
     foreach ($proc in Get-Process $name -ErrorAction SilentlyContinue) {
         Write-Host "Stopping $name..."
@@ -9,13 +16,6 @@ foreach ($name in 'mangosd', 'realmd') {
             $proc.WaitForExit()
         }
     }
-}
-
-$runArchive = Join-Path $PSScriptRoot 'run-archive.py'
-$python = Get-Command python -ErrorAction SilentlyContinue
-if ($python -and (Test-Path $runArchive)) {
-    & $python.Source $runArchive save
-    if ($LASTEXITCODE -ne 0) { Write-Host "Saving runs to data\runs failed with exit code $LASTEXITCODE" }
 }
 
 if (Test-DbUp) {

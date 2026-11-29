@@ -21,9 +21,11 @@ namespace HordesOfAzeroth.Launcher
 {
     public partial class MainWindow : Window
     {
-        const string NewIssueUrl = "https://github.com/jonhaldors/hordes-of-azeroth/issues/new";
-        const string DiscordUrl = "https://discord.gg/zpYfsqh6Dn";
-        const string CoffeeUrl = "https://buymeacoffee.com/jonhaldors";
+        // Wild Cards has no Discord or donation page: empty links open nothing (the
+        // buttons are hidden). Bug reports go to the GitHub repository's issues.
+        static string NewIssueUrl => string.IsNullOrEmpty(UpdateCheck.Repository) ? "" : $"https://github.com/{UpdateCheck.Repository}/issues/new?template=bug_report.md";
+        const string DiscordUrl = "";
+        const string CoffeeUrl = "";
         static readonly TimeSpan UpdateInterval = TimeSpan.FromMinutes(15);
         static readonly TimeSpan BoardRefreshInterval = TimeSpan.FromMinutes(15);
         static string FullRepairText => Loc.T("The launcher checks every game file, puts back the ones that are missing or damaged and reloads the world. Your characters and unlocks are backed up first and stay as they are.");
@@ -61,7 +63,7 @@ namespace HordesOfAzeroth.Launcher
         CancellationTokenSource m_installCancel;
         bool m_updating;
         bool m_repairing;
-        CoopAgent m_coop;
+        WildCards.Agent.LobbyService m_lobby;
 
         public MainWindow()
         {
@@ -78,7 +80,7 @@ namespace HordesOfAzeroth.Launcher
             m_accounts = Accounts.Load(m_folder);
             m_accountSync = new AccountSync(m_server, m_folder);
             m_saves = new SaveBackups(m_folder, m_server, m_installer, m_settings);
-            StartCoopAgent();
+            StartLobby();
             WatchMenuClosing(AccountMenu, LanguageMenu, OptionsMenu);
             Opened += OnOpened;
             Closing += OnClosing;
@@ -120,7 +122,7 @@ namespace HordesOfAzeroth.Launcher
 
         async Task AskAboutRunDataAsync()
         {
-            if (m_settings.RunDataAsked)
+            if (m_settings.RunDataAsked || !RunUpload.IsConfigured)
                 return;
             string question = Loc.T("Hordes of Azeroth is in early access. Can the launcher send data about your runs to help balance the game?\n\n"
                 + "After each run it sends your build, picks, boss times and how the run ended, with a random id for this install. No names, chat or files. "
@@ -220,7 +222,7 @@ namespace HordesOfAzeroth.Launcher
                 {
                 }
             }
-            using (Stream art = AssetLoader.Open(new Uri("avares://HoALauncher/art/background.jpg")))
+            using (Stream art = AssetLoader.Open(new Uri("avares://WildCardsLauncher/art/background.jpg")))
                 Art.Source = new Bitmap(art);
         }
 
@@ -237,7 +239,7 @@ namespace HordesOfAzeroth.Launcher
             menu.Items.Add(m_trayQuit);
             m_tray = new TrayIcon
             {
-                Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://HoALauncher/art/icon.ico"))),
+                Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://WildCardsLauncher/art/icon.ico"))),
                 ToolTipText = Loc.T("Hordes of Azeroth"),
                 Menu = menu,
                 IsVisible = true,
@@ -309,17 +311,26 @@ namespace HordesOfAzeroth.Launcher
             Shutdown();
         }
 
-        void StartCoopAgent()
+        // The Wild Cards lobby (hosting your world, joining friends') runs inside
+        // the launcher; the client reaches it on 127.0.0.1 with this session's secret.
+        void StartLobby()
         {
             try
             {
-                m_coop = new CoopAgent(m_folder);
-                m_coop.Start();
+                m_lobby = new WildCards.Agent.LobbyService(new WildCards.Agent.AgentOptions
+                {
+                    Root = m_folder.Root,
+                    DbPort = DatabasePorts.Saved(m_folder),
+                    Secret = WildCards.Agent.LobbyService.NewSecret(),
+                });
+                m_lobby.Start();
+                m_game.LobbySecret = m_lobby.Secret;
+                m_game.LobbyPort = m_lobby.ApiPort;
             }
             catch (Exception error)
             {
-                m_coop = null;
-                LauncherLog.Write(m_folder, "Co-op is off this session: " + error.Message);
+                m_lobby = null;
+                LauncherLog.Write(m_folder, "Hosting and joining are off this session: " + error.Message);
             }
         }
 
@@ -328,8 +339,15 @@ namespace HordesOfAzeroth.Launcher
             if (m_shuttingDown)
                 return;
             m_shuttingDown = true;
-            m_coop?.Dispose();
-            m_coop = null;
+            try
+            {
+                m_lobby?.StopAsync().Wait(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception e) when (!(e is OutOfMemoryException))
+            {
+                LauncherLog.Write(m_folder, "Stopping the lobby: " + e.Message);
+            }
+            m_lobby = null;
             m_updateTimer.Stop();
             m_background?.Cancel();
             if (m_tray != null)
@@ -384,8 +402,10 @@ namespace HordesOfAzeroth.Launcher
             bool installedByLauncher = File.Exists(Path.Combine(m_folder.LauncherData, "install-steps.txt"));
             if (installedByLauncher && !m_installer.IsComplete)
                 return false;
-            NavGroup first = m_latest?.NavGroups.FirstOrDefault();
-            return first == null || m_nav.IsGroupBuilt(first);
+            // Wild Cards: monster paths (navmeshes) only make monsters walk around
+            // obstacles; the world plays without them, so they never hold up Play
+            // and are all built in the background (StartBackgroundBuild).
+            return true;
         }
 
         void ShowProgress(bool visible) => Progress.Opacity = visible ? 1 : 0;
@@ -895,11 +915,11 @@ namespace HordesOfAzeroth.Launcher
             NotesPager.IsVisible = false;
             NotesPanel.Children.Add(Kicker(Loc.T("FIRST INSTALL")));
             bool paths = current >= Installer.Steps.Length;
-            NotesPanel.Children.Add(CardTitle(paths ? Loc.T("Teaching monsters to find their way") : Loc.T("Setting up Hordes of Azeroth")));
+            NotesPanel.Children.Add(CardTitle(paths ? Loc.T("Teaching monsters to find their way") : Loc.T("Setting up Wild Cards of Azeroth")));
             IBrush text = Brush("Text");
             if (paths)
             {
-                NotesPanel.Children.Add(Paragraph(Loc.T("Every zone gets a map of where creatures can walk, climb and fit. Monsters use it to chase you around trees, up ramps and through doorways instead of running into walls, and the horde uses it to spawn only where it can reach you, never inside a rock or on a rooftop."), text));
+                NotesPanel.Children.Add(Paragraph(Loc.T("Every zone gets a map of where creatures can walk, climb and fit, so monsters chase you around trees, up ramps and through doorways instead of running into walls."), text));
                 if (m_latest != null && m_latest.NavGroups.All(g => g.Download != null))
                 {
                     NotesPanel.Children.Add(Paragraph(Loc.T("They come ready-made, a {0} MB download for every zone.", m_latest.NavGroups.Sum(g => g.Download.Size) / 1048576), text));
@@ -913,8 +933,9 @@ namespace HordesOfAzeroth.Launcher
             else
             {
                 NotesPanel.Children.Add(Paragraph(Loc.T("The launcher builds everything from your own World of Warcraft files. You can close it and come back; it carries on where it stopped."), text));
+                NotesPanel.Children.Add(Paragraph(Loc.T("Afterwards it works out monster paths in the background while you play, so monsters walk around walls and trees. You can play right away; turn it off in the ••• menu next to Play."), text));
             }
-            AddChecklist(Installer.Steps.Concat(new[] { Loc.Key("Monster paths") }).ToArray(), current);
+            AddChecklist(Installer.Steps, current);
         }
 
         void ShowStepsCard(string kicker, string title, string explanation, string[] steps, int current)
@@ -955,8 +976,10 @@ namespace HordesOfAzeroth.Launcher
                 }
                 finished += group.Download.Size;
             }
+            // Wild Cards: nothing is built here; StartBackgroundBuild builds every
+            // group once the game is installed.
             NavGroup first = manifest.NavGroups.FirstOrDefault();
-            if (first == null || m_nav.IsGroupBuilt(first))
+            if (first == null || first.Download == null || m_nav.IsGroupBuilt(first))
                 return;
             await AskBuildSpeedOnceAsync();
             StatusText.Text = first.Download != null
@@ -1010,7 +1033,7 @@ namespace HordesOfAzeroth.Launcher
         {
             if (m_latest == null || !IsInstalled() || (m_background != null && !m_background.IsCancellationRequested))
                 return;
-            List<NavGroup> pending = m_latest.NavGroups.Skip(1).Where(g => !m_nav.IsGroupBuilt(g)).ToList();
+            List<NavGroup> pending = m_latest.NavGroups.Where(g => !m_nav.IsGroupBuilt(g)).ToList();
             if (pending.Count == 0)
                 return;
             m_background = new CancellationTokenSource();
@@ -1161,17 +1184,20 @@ namespace HordesOfAzeroth.Launcher
             }
         }
 
+        // The game closed: stop hosting (friends in your world are sent home, the
+        // router port closes) and forget a friend's world we had joined.
         async Task LeaveCoopGamesAsync()
         {
-            if (m_coop == null)
+            if (m_lobby == null)
                 return;
             try
             {
-                await m_coop.EndAllAsync().WaitAsync(TimeSpan.FromSeconds(75));
+                await m_lobby.Host.CloseAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                m_lobby.Join.Leave();
             }
             catch (Exception e) when (!(e is OutOfMemoryException))
             {
-                Console.Error.WriteLine("Co-op: leaving on game exit failed: " + e.Message);
+                LauncherLog.Write(m_folder, "Lobby: closing on game exit failed: " + e.Message);
             }
         }
 

@@ -1,14 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    The Wild Cards of Azeroth launcher (a fork of Hordes of Azeroth's): installs
+    the game into a copy of World of Warcraft 1.12.1, runs the local world and
+    the lobby (hosting your world, joining friends'), starts the client and
+    updates everything from the project's GitHub releases.
+  -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <AssemblyName>HoALauncher</AssemblyName>
+    <AssemblyName>WildCardsLauncher</AssemblyName>
     <RootNamespace>HordesOfAzeroth.Launcher</RootNamespace>
-    <Product>Hordes of Azeroth</Product>
+    <Product>Wild Cards of Azeroth</Product>
     <Version>0.1.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -20,7 +26,9 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Repository Condition="'$(Repository)' == ''">jonhaldors/hordes-of-azeroth</Repository>
+    <!-- owner/repo of the GitHub releases to update from; empty: no update checks
+         (installs come from a local folder of release files, see UpdateCheck.LocalSource). -->
+    <Repository Condition="'$(Repository)' == ''"></Repository>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
@@ -35,17 +43,19 @@
       <_Parameter1>Repository</_Parameter1>
       <_Parameter2>$(Repository)</_Parameter2>
     </AssemblyAttribute>
+    <!-- Hordes of Azeroth's own services (run data, leaderboards, its lobby, its
+         download mirror) stay off: these are left empty in Wild Cards builds. -->
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>StatsUrl</_Parameter1>
-      <_Parameter2>$(StatsUrl)</_Parameter2>
+      <_Parameter2></_Parameter2>
     </AssemblyAttribute>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>LobbyUrl</_Parameter1>
-      <_Parameter2>$(LobbyUrl)</_Parameter2>
+      <_Parameter2></_Parameter2>
     </AssemblyAttribute>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>MirrorUrl</_Parameter1>
-      <_Parameter2>$(MirrorUrl)</_Parameter2>
+      <_Parameter2></_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 
@@ -58,7 +68,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- TelegraphKit's file helpers (case-insensitive game paths, MPQ and DBC reading). -->
     <Compile Include="..\telegraphs\*.cs" Exclude="..\telegraphs\Program.cs" LinkBase="Telegraphs" />
+    <!-- The Wild Cards lobby (tools\agent), run inside the launcher. -->
+    <Compile Include="..\agent\Lobby*.cs;..\agent\AgentShared.cs" LinkBase="Lobby" />
     <AvaloniaResource Include="art\background.jpg" />
     <AvaloniaResource Include="art\icon.ico" />
     <AvaloniaResource Include="art\icon.png" />

@@ -1,8 +1,8 @@
 [submodule "server/core"]
 	path = server/core
-	url = https://github.com/jonhaldors/hordes-of-azeroth-server.git
-	branch = vanilla-bonk
+	url = https://github.com/RubyRainer/wildcards-server.git
+	branch = wildcards
 [submodule "client"]
 	path = client
-	url = https://github.com/jonhaldors/hordes-of-azeroth-client.git
-	branch = main
+	url = https://github.com/RubyRainer/wildcards-client.git
+	branch = wildcards

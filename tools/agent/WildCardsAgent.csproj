@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Wild Cards of Azeroth: the lobby agent. Runs next to the game while you
+    play: hosts your world for friends (lobby code, gate, guest accounts,
+    kick/ban, co-hosts) and joins friends' worlds for the client. The launcher
+    starts it; tools\start-agent.ps1 starts it for development.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>WildCardsAgent</AssemblyName>
+    <RootNamespace>WildCards.Agent</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mono.Nat" Version="3.0.4" />
+  </ItemGroup>
+
+</Project>

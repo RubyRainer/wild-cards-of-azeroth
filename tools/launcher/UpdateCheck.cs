@@ -92,6 +92,10 @@ namespace HordesOfAzeroth.Launcher
                 File.WriteAllText(CachedManifest, json, new UTF8Encoding(false));
                 return Parse(json);
             }
+            // Wild Cards: a build with no GitHub repository updates only from
+            // a folder of release files; without one, the installed release stands.
+            if (string.IsNullOrEmpty(Repository))
+                return LoadCached() ?? throw new InvalidOperationException(Loc.T("Put the WildCards-files folder from the Wild Cards download next to the launcher, then start it again."));
             string text = await Mirror.TryEachAsync(ManifestUrl, CancellationToken.None, source => Web.Client.GetStringAsync(source));
             Manifest manifest = Parse(text);
             Directory.CreateDirectory(m_folder.LauncherData);

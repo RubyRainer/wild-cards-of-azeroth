@@ -20,6 +20,8 @@
 /Interface/AddOns/Blizzard_*/
 # Disabled test addons (renamed to .off) stay local.
 /Interface/AddOns/*.off/
+# Built from the player's own SpellIcon.dbc (tools/build-wildcards-icons.py).
+/Interface/AddOns/WildCards/WCIcons.lua
 # Built from the player's own client art by TelegraphKit (tools/build-telegraphs.ps1).
 /Interface/AddOns/HordesOfAzeroth/Textures/ClassCrests.tga
 /Interface/AddOns/HordesOfAzeroth/Textures/PlayerFrameNoPower.tga
@@ -35,6 +37,8 @@
 /tools/telegraphs/bin/
 /tools/launcher/bin/
 /tools/launcher/obj/
+/tools/agent/bin/
+/tools/agent/obj/
 !/config/
 !/play.bat
 

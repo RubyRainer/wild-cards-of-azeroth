@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace WildCards.Agent
+{
+    // Friends' accounts on the host's world. A friend always gets the same
+    // account (named from their identity), so the characters they make stay
+    // theirs; every join sets a fresh random password, which only the friend's
+    // launcher ever sees. SRP6 verifier math as vmangos realmd checks it
+    // (from Hordes of Azeroth's CoopAccounts).
+    sealed class LobbyAccounts
+    {
+        const string NamePrefix = "WC";
+        const int PasswordLength = 14;
+        const string PasswordCharacters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        const string PrimeHex = "894B645E89E1535BBDAD5B8B290650530801B18EBFBF5E8FAB3C82872A3E9BB7";
+        const int Generator = 7;
+        const int SaltBytes = 32;
+
+        readonly LobbyDb m_db;
+
+        public LobbyAccounts(LobbyDb db)
+        {
+            m_db = db;
+        }
+
+        public static string AccountFor(string identity) =>
+            NamePrefix + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(identity))).Substring(0, 10);
+
+        // The account for this identity, created if new, with a new password.
+        public async Task<(string User, string Password)> IssueAsync(string identity)
+        {
+            string user = AccountFor(identity);
+            while (true)
+            {
+                string password = Random(PasswordCharacters, PasswordLength);
+                byte[] passHash = SHA1.HashData(Encoding.ASCII.GetBytes(user + ":" + password));
+                byte[] salt = RandomNumberGenerator.GetBytes(SaltBytes);
+                if (passHash[0] == 0 || salt[0] == 0)
+                    continue;   // keep the big-endian forms the same length as realmd expects
+                string verifier = Verifier(salt, passHash);
+                string saltHex = Convert.ToHexString(salt);
+                await m_db.QueryAsync("realmd",
+                    $"INSERT INTO account (username, v, s, joindate) VALUES ('{user}', '{verifier}', '{saltHex}', NOW()) " +
+                    $"ON DUPLICATE KEY UPDATE v = '{verifier}', s = '{saltHex}'; " +
+                    "INSERT IGNORE INTO realmcharacters (realmid, acctid, numchars) SELECT realmlist.id, account.id, 0 FROM realmlist, account " +
+                    $"WHERE account.username = '{user}'");
+                return (user, password);
+            }
+        }
+
+        // Co-hosts get GM level 4 on this world (the host has 6). vmangos reads
+        // GM levels from account_access (RealmID -1: every realm) at login, so
+        // a change shows after the player's next login.
+        public Task SetGmLevelAsync(string user, int level)
+        {
+            string name = Clean(user);
+            string sql = $"DELETE aa FROM account_access aa JOIN account a ON a.id = aa.id WHERE a.username = '{name}'; ";
+            if (level > 0)
+                sql += $"INSERT INTO account_access (id, gmlevel, RealmID) SELECT id, {level}, -1 FROM account WHERE username = '{name}';";
+            return m_db.QueryAsync("realmd", sql);
+        }
+
+        public async Task<int> GmLevelAsync(string user)
+        {
+            string level = (await m_db.QueryAsync("realmd",
+                $"SELECT COALESCE(MAX(aa.gmlevel), 0) FROM account a LEFT JOIN account_access aa ON aa.id = a.id WHERE a.username = '{Clean(user)}'")).Trim();
+            return int.TryParse(level, out int gm) ? gm : 0;
+        }
+
+        // Accounts with a character in the world right now.
+        public async Task<HashSet<string>> OnlineAsync()
+        {
+            string rows = await m_db.QueryAsync("characters",
+                "SELECT DISTINCT a.username FROM characters c JOIN realmd.account a ON a.id = c.account WHERE c.online = 1");
+            return new HashSet<string>(rows.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim().ToUpperInvariant()));
+        }
+
+        static string Clean(string user) => new string((user ?? "").Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+
+        static string Verifier(byte[] saltBigEndian, byte[] passHash)
+        {
+            byte[] saltLittleEndian = saltBigEndian.Reverse().ToArray();
+            byte[] x = SHA1.HashData(saltLittleEndian.Concat(passHash).ToArray());
+            BigInteger exponent = new BigInteger(x, isUnsigned: true, isBigEndian: false);
+            BigInteger prime = BigInteger.Parse("0" + PrimeHex, System.Globalization.NumberStyles.HexNumber);
+            BigInteger verifier = BigInteger.ModPow(Generator, exponent, prime);
+            return Convert.ToHexString(verifier.ToByteArray(isUnsigned: true, isBigEndian: true));
+        }
+
+        static string Random(string alphabet, int length) =>
+            new string(Enumerable.Range(0, length).Select(_ => alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)]).ToArray());
+    }
+
+    // The world's MariaDB through its own client (no driver to ship).
+    sealed class LobbyDb
+    {
+        static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(20);
+        readonly AgentOptions m_options;
+
+        public LobbyDb(AgentOptions options)
+        {
+            m_options = options;
+        }
+
+        public async Task<string> QueryAsync(string database, string sql)
+        {
+            ProcessStartInfo info = new ProcessStartInfo(m_options.MariaDbClient)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            foreach (string argument in new[] { "--skip-ssl", "-h", "127.0.0.1", "-P", m_options.DbPort.ToString(), "-u", "root", "-proot", "-N", "-B", database, "-e", sql })
+                info.ArgumentList.Add(argument);
+            using Process process = Process.Start(info);
+            Task<string> output = process.StandardOutput.ReadToEndAsync();
+            Task<string> error = process.StandardError.ReadToEndAsync();
+            using CancellationTokenSource timeout = new CancellationTokenSource(QueryTimeout);
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                process.Kill(true);
+                throw new InvalidOperationException("The world's database didn't answer. Is your world running?");
+            }
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException("Database error: " + (await error).Trim());
+            return await output;
+        }
+    }
+}
