@@ -114,6 +114,19 @@ New-Item -ItemType Directory -Force (Split-Path $worldSql) | Out-Null
 & (Join-Path $MariaDir 'bin\mariadb-dump.exe') @DbRootArgs --skip-dump-date --order-by-primary --single-transaction --ignore-table-data=mangos.variables "--result-file=$worldSql" mangos
 if ($LASTEXITCODE -ne 0) { throw 'Dumping the world database failed.' }
 
+# ---- Nothing we ship may name this PC's user folder ---------------------------
+# (compilers embed source paths; tools\build-client.ps1 maps them away)
+
+$userDir = $env:USERPROFILE
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+$leaks = foreach ($f in Get-ChildItem $stage -Recurse -File -Include *.exe, *.dll | Where-Object { $_.FullName -notlike '*\launcher-build\*' }) {
+    $bytes = [IO.File]::ReadAllBytes($f.FullName)
+    $texts = @($latin1.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes))
+    if ($bytes.Length -gt 1) { $texts += [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) }
+    if ($texts | Where-Object { $_.IndexOf($userDir, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { $f.FullName }
+}
+if ($leaks) { throw "These files name your user folder ($userDir); rebuild them (the client with tools\build-client.ps1): $($leaks -join ', ')" }
+
 # ---- Zip the packages and write the manifest ----------------------------------
 
 $tag = "v$Version"
@@ -192,6 +205,26 @@ to your PC, or all use a VPN like Tailscale or ZeroTier and share the VPN code.
 Wild Cards of Azeroth is free software (GPL), built on Hordes of Azeroth, VMaNGOS and benilla.
 It is not made or supported by Blizzard Entertainment and contains no Blizzard files.
 "@ | Set-Content (Join-Path $release 'README.txt') -Encoding utf8
+function Get-SubmoduleUrl([string]$Name) {
+    (& git -C $RepoRoot config -f .gitmodules --get "submodule.$Name.url").Trim() -replace '\.git$', ''
+}
+$sourceNote = if ($Repository) {
+    $commit = (& git -C $RepoRoot rev-parse --short HEAD).Trim()
+    $serverCommit = (& git -C (Join-Path $ServerDir 'core') rev-parse --short HEAD).Trim()
+    $clientCommit = (& git -C (Join-Path $RepoRoot 'client') rev-parse --short HEAD).Trim()
+    @"
+The source code of this version:
+
+  launcher, addon and tools  https://github.com/$Repository  (commit $commit, tag $("v$Version"))
+  server                     $(Get-SubmoduleUrl 'server/core')  (commit $serverCommit)
+  client                     $(Get-SubmoduleUrl 'client')  (commit $clientCommit)
+"@
+} else {
+    @"
+You can ask the person who gave you this download for the exact source code of
+this version, as the GPL lets you; they will publish it with each release.
+"@
+}
 @"
 Wild Cards of Azeroth is free software. The programs in this download are built from:
 
@@ -199,8 +232,7 @@ Wild Cards of Azeroth is free software. The programs in this download are built 
   - the Wild Cards server (GPL-2.0; a fork of VMaNGOS, https://github.com/vmangos/core)
   - the Wild Cards client (MIT or Apache-2.0; a fork of benilla, https://github.com/samwhosung/benilla)
 
-You can ask the person who gave you this download for the exact source code of
-this version, as the GPL lets you; they will publish it with each release.
+$sourceNote
 "@ | Set-Content (Join-Path $release 'SOURCE.txt') -Encoding utf8
 
 $friendZip = Join-Path $release "WildCards-$Version.zip"
