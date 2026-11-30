@@ -1,18 +1,19 @@
--- Wild Cards of Azeroth: the lobby panel (Esc menu > Wild Cards Lobby, or /wc lobby).
+-- Wild Cards of Azeroth: the lobby window (Esc menu > Wild Cards Lobby, the
+-- minimap button's right click, or /wc lobby).
 --
--- Host my world: opens your world to friends and shows the lobby codes to
--- give them; lists who joined, with kick, ban and co-host (GM on your world).
--- Join a friend: enter their code (and password) to play in their world; your
--- characters there stay in their world. Leave takes you back home.
+-- One window with tabs: Host (open your world, the lobby codes, who joined,
+-- with kick, ban and co-host) and Join (enter a friend's code; Leave takes you
+-- home). For the host and co-hosts the GM tabs (WCGMMenu.lua) join them.
 --
--- The panel talks to the Wild Cards agent through the client's WC_Lobby_*
+-- Hosting talks to the Wild Cards agent through the client's WC_Lobby_*
 -- functions (crates/wildcards/src/lobby.rs); the stock client has none, so
--- there the panel only explains that hosting needs the Wild Cards client.
+-- there the window only explains that hosting needs the Wild Cards client.
 
+local UI = WC.UI
 local POLL_SECONDS = 4
-local MAX_ROWS = 8
+local MAX_ROWS = 7
 
-local lobby = { tab = "host", host = nil, calls = {} }
+local lobby = { host = nil, calls = {} }
 
 -- ---------------------------------------------------------------------------
 -- Talking to the agent
@@ -66,175 +67,117 @@ poller:SetScript("OnUpdate", function()
 end)
 
 -- ---------------------------------------------------------------------------
--- Frame
+-- The window (shared with the GM tabs)
 -- ---------------------------------------------------------------------------
 
-local frame = CreateFrame("Frame", "WildCardsLobbyFrame", UIParent)
-frame:SetWidth(400)
-frame:SetHeight(470)
-frame:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
-frame:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true, tileSize = 32, edgeSize = 32,
-    insets = { left = 11, right = 12, top = 12, bottom = 11 },
-})
-frame:SetFrameStrata("DIALOG")
-frame:SetMovable(true)
-frame:EnableMouse(true)
-frame:RegisterForDrag("LeftButton")
-frame:SetScript("OnDragStart", function() this:StartMoving() end)
-frame:SetScript("OnDragStop", function() this:StopMovingOrSizing() end)
-frame:Hide()
-tinsert(UISpecialFrames, "WildCardsLobbyFrame")
-
-frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-frame.title:SetPoint("TOP", frame, "TOP", 0, -18)
-frame.title:SetText("Wild Cards Lobby")
-
-frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
-
-frame.status = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 18)
-frame.status:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 18)
-frame.status:SetJustifyH("LEFT")
+local window = UI.Window("WildCardsLobbyFrame", 660, 520, "Wild Cards Lobby")
+local tabs = UI.Tabs(window)
+WC.LobbyWindow, WC.LobbyTabs = window, tabs
 
 local function Status(text, r, g, b)
-    frame.status:SetText(text or "")
-    frame.status:SetTextColor(r or 1, g or 0.82, b or 0)
+    window:Status(text, r, g, b)
 end
-
-local function Button(parent, label, width, onClick)
-    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    button:SetWidth(width)
-    button:SetHeight(22)
-    button:SetText(label)
-    button:SetScript("OnClick", onClick)
-    return button
-end
-
-local function Label(parent, text, template)
-    local label = parent:CreateFontString(nil, "OVERLAY", template or "GameFontNormal")
-    label:SetText(text)
-    label:SetJustifyH("LEFT")
-    return label
-end
-
-local function EditBox(parent, width)
-    local box = CreateFrame("EditBox", nil, parent)
-    box:SetWidth(width)
-    box:SetHeight(22)
-    box:SetAutoFocus(false)
-    box:SetFontObject(ChatFontNormal)
-    box:SetTextInsets(6, 6, 0, 0)
-    box:SetBackdrop({
-        bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    box:SetBackdropColor(0, 0, 0, 0.6)
-    box:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-    box:SetScript("OnEscapePressed", function() this:ClearFocus() end)
-    box:SetScript("OnEnterPressed", function() this:ClearFocus() end)
-    return box
-end
-
--- Tabs
-local hostPanel = CreateFrame("Frame", nil, frame)
-hostPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -76)
-hostPanel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 40)
-local joinPanel = CreateFrame("Frame", nil, frame)
-joinPanel:SetAllPoints(hostPanel)
-
-local function ShowTab(tab)
-    lobby.tab = tab
-    if tab == "host" then
-        hostPanel:Show()
-        joinPanel:Hide()
-        frame.hostTab:LockHighlight()
-        frame.joinTab:UnlockHighlight()
-    else
-        hostPanel:Hide()
-        joinPanel:Show()
-        frame.joinTab:LockHighlight()
-        frame.hostTab:UnlockHighlight()
-    end
-end
-
-frame.hostTab = Button(frame, "Host my world", 170, function() ShowTab("host") end)
-frame.hostTab:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, -44)
-frame.joinTab = Button(frame, "Join a friend", 170, function() ShowTab("join") end)
-frame.joinTab:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -22, -44)
+local function Problem(text) Status(text, 1, 0.35, 0.3) end
+local function Good(text) Status(text, 0.3, 1, 0.3) end
 
 -- ---------------------------------------------------------------------------
--- Host my world
+-- Host
 -- ---------------------------------------------------------------------------
 
+local hostPage = tabs:Add("host", "Host", function() if Available() then lobby.Refresh() end end)
 local host = {}
 
-host.passwordLabel = Label(hostPanel, "Lobby password (optional)", "GameFontHighlightSmall")
-host.passwordLabel:SetPoint("TOPLEFT", hostPanel, "TOPLEFT", 0, 0)
-host.password = EditBox(hostPanel, 200)
+host.heading = UI.Heading(hostPage, "Open your world to friends", 280)
+host.heading:SetPoint("TOPLEFT", hostPage, "TOPLEFT", 2, -4)
+
+host.passwordLabel = UI.Label(hostPage, "Lobby password (optional)", "GameFontHighlightSmall")
+host.passwordLabel:SetPoint("TOPLEFT", host.heading, "BOTTOMLEFT", 0, -14)
+host.password = UI.EditBox(hostPage, 190)
 host.password:SetPoint("TOPLEFT", host.passwordLabel, "BOTTOMLEFT", 0, -4)
 
-host.maxLabel = Label(hostPanel, "Max players", "GameFontHighlightSmall")
-host.maxLabel:SetPoint("TOPLEFT", hostPanel, "TOPLEFT", 230, 0)
-host.max = EditBox(hostPanel, 60)
+host.maxLabel = UI.Label(hostPage, "Max players", "GameFontHighlightSmall")
+host.maxLabel:SetPoint("LEFT", host.passwordLabel, "LEFT", 206, 0)
+host.max = UI.EditBox(hostPage, 60)
 host.max:SetPoint("TOPLEFT", host.maxLabel, "BOTTOMLEFT", 0, -4)
 host.max:SetText("10")
 
-host.toggle = Button(hostPanel, "Start hosting", 150, nil)
-host.toggle:SetPoint("TOPLEFT", host.password, "BOTTOMLEFT", 0, -10)
+host.toggle = UI.Button(hostPage, "Start hosting", 170, nil, 28)
+host.toggle:SetPoint("TOPLEFT", host.password, "BOTTOMLEFT", 0, -12)
 
-host.codesLabel = Label(hostPanel, "Give your friends a code:", "GameFontNormal")
-host.codesLabel:SetPoint("TOPLEFT", host.toggle, "BOTTOMLEFT", 0, -14)
+host.lamp = hostPage:CreateTexture(nil, "ARTWORK")
+host.lamp:SetTexture(UI.TEX .. "SoftCircle")
+host.lamp:SetWidth(18)
+host.lamp:SetHeight(18)
+host.lamp:SetPoint("LEFT", host.toggle, "RIGHT", 12, 0)
+host.lampText = UI.Label(hostPage, "", "GameFontHighlight")
+host.lampText:SetPoint("LEFT", host.lamp, "RIGHT", 4, 0)
+
+host.codesHeading = UI.Heading(hostPage, "Lobby codes", 290)
+host.codesHeading:SetPoint("TOPLEFT", hostPage, "TOPLEFT", 312, -4)
+host.codesHint = UI.Label(hostPage, "", "GameFontHighlightSmall")
+host.codesHint:SetPoint("TOPLEFT", host.codesHeading, "BOTTOMLEFT", 0, -12)
+host.codesHint:SetWidth(290)
 
 host.codeRows = {}
 for index = 1, 3 do
     local row = {}
-    row.kind = Label(hostPanel, "", "GameFontHighlightSmall")
-    row.kind:SetWidth(70)
-    row.kind:SetPoint("TOPLEFT", host.codesLabel, "BOTTOMLEFT", 0, -8 - (index - 1) * 26)
-    row.box = EditBox(hostPanel, 270)
-    row.box:SetPoint("LEFT", row.kind, "RIGHT", 6, 0)
-    row.box:SetScript("OnEditFocusGained", function() this:HighlightText() end)
+    row.kind = UI.Label(hostPage, "", "GameFontNormalSmall")
+    row.kind:SetWidth(66)
+    row.kind:SetPoint("TOPLEFT", host.codesHeading, "BOTTOMLEFT", 0, -16 - (index - 1) * 30)
+    row.box = UI.EditBox(hostPage, 220)
+    row.box:SetPoint("LEFT", row.kind, "RIGHT", 4, 0)
+    row.box:SetScript("OnEditFocusGained", function() this:HighlightText() this:SetBackdropBorderColor(1, 0.85, 0.4, 1) end)
     row.box:SetScript("OnTextChanged", function()
         if this.code and this:GetText() ~= this.code then this:SetText(this.code) this:HighlightText() end
     end)
     host.codeRows[index] = row
 end
 
-host.notes = Label(hostPanel, "", "GameFontHighlightSmall")
-host.notes:SetPoint("TOPLEFT", host.codesLabel, "BOTTOMLEFT", 0, -88)
-host.notes:SetWidth(356)
-host.notes:SetTextColor(1, 0.6, 0.3)
+host.notes = UI.Label(hostPage, "", "GameFontHighlightSmall")
+host.notes:SetPoint("TOPLEFT", host.codesHeading, "BOTTOMLEFT", 0, -110)
+host.notes:SetWidth(290)
+host.notes:SetTextColor(1, 0.65, 0.35)
 
-host.playersLabel = Label(hostPanel, "Players", "GameFontNormal")
-host.playersLabel:SetPoint("TOPLEFT", host.notes, "BOTTOMLEFT", 0, -10)
+host.playersHeading = UI.Heading(hostPage, "Players in your world", 596)
+host.playersHeading:SetPoint("TOPLEFT", hostPage, "TOPLEFT", 2, -196)
+
+host.list = UI.Inset(hostPage)
+host.list:SetPoint("TOPLEFT", hostPage, "TOPLEFT", 0, -218)
+host.list:SetPoint("RIGHT", hostPage, "RIGHT", 0, 0)
+host.list:SetHeight(MAX_ROWS * 28 + 10)
+host.empty = UI.Label(host.list, "", "GameFontDisable")
+host.empty:SetPoint("CENTER", host.list, "CENTER", 0, 0)
 
 host.rows = {}
 for index = 1, MAX_ROWS do
-    local row = CreateFrame("Frame", nil, hostPanel)
-    row:SetWidth(360)
-    row:SetHeight(20)
-    row:SetPoint("TOPLEFT", host.playersLabel, "BOTTOMLEFT", 0, -4 - (index - 1) * 21)
-    row.name = Label(row, "", "GameFontHighlight")
-    row.name:SetPoint("LEFT", row, "LEFT", 0, 0)
-    row.name:SetWidth(130)
-    row.kick = Button(row, "Kick", 52, function() WC.LobbyHostAction("kick", this:GetParent().id) end)
-    row.kick:SetPoint("LEFT", row, "LEFT", 134, 0)
-    row.ban = Button(row, "Ban", 60, function()
+    local row = CreateFrame("Frame", nil, host.list)
+    row:SetHeight(26)
+    row:SetPoint("TOPLEFT", host.list, "TOPLEFT", 6, -6 - (index - 1) * 28)
+    row:SetPoint("RIGHT", host.list, "RIGHT", -6, 0)
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetTexture(UI.WHITE)
+    row.stripe:SetAllPoints(row)
+    row.stripe:SetVertexColor(1, 1, 1, mod(index, 2) == 0 and 0.035 or 0)
+    row.dot = row:CreateTexture(nil, "ARTWORK")
+    row.dot:SetTexture(UI.TEX .. "SoftCircle")
+    row.dot:SetWidth(14)
+    row.dot:SetHeight(14)
+    row.dot:SetPoint("LEFT", row, "LEFT", 6, 0)
+    row.name = UI.Label(row, "", "GameFontHighlight")
+    row.name:SetPoint("LEFT", row.dot, "RIGHT", 6, 0)
+    row.name:SetWidth(240)
+    row.cohost = UI.Button(row, "Co-host", 110, function()
+        local parent = this:GetParent()
+        WC.LobbyHostAction("cohost", parent.id, parent.isCohost and "0" or "1")
+    end)
+    row.cohost:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+    row.ban = UI.Button(row, "Ban", 70, function()
         local parent = this:GetParent()
         WC.LobbyHostAction(parent.banned and "unban" or "ban", parent.id)
     end)
-    row.ban:SetPoint("LEFT", row.kick, "RIGHT", 4, 0)
-    row.cohost = Button(row, "Co-host", 100, function()
-        local parent = this:GetParent()
-        WC.LobbyHostAction("cohost", parent.id, parent.cohost and "0" or "1")
-    end)
-    row.cohost:SetPoint("LEFT", row.ban, "RIGHT", 4, 0)
+    row.ban:SetPoint("RIGHT", row.cohost, "LEFT", -4, 0)
+    row.kick = UI.Button(row, "Kick", 60, function() WC.LobbyHostAction("kick", this:GetParent().id) end)
+    row.kick:SetPoint("RIGHT", row.ban, "LEFT", -4, 0)
     row:Hide()
     host.rows[index] = row
 end
@@ -257,6 +200,13 @@ local function ShowHostState(lines)
     lobby.host = state
 
     host.toggle:SetText(state.hosting and "Stop hosting" or "Start hosting")
+    if state.hosting then
+        host.lamp:SetVertexColor(0.3, 1, 0.3)
+        host.lampText:SetText("Hosting:  " .. (state.connected + 1) .. " / " .. state.max .. " players")
+    else
+        host.lamp:SetVertexColor(0.5, 0.45, 0.4)
+        host.lampText:SetText("|cff999999Not hosting|r")
+    end
     local kinds = { internet = "Internet", vpn = "VPN", lan = "Same home" }
     for index = 1, 3 do
         local row, code = host.codeRows[index], state.codes[index]
@@ -271,18 +221,18 @@ local function ShowHostState(lines)
             row.box:Hide()
         end
     end
-    host.codesLabel:SetText(state.hosting and "Give your friends a code:" or "Start hosting to get a code for your friends.")
+    host.codesHint:SetText(state.hosting and "" or "Start hosting to get a code for your friends. They type it in their Join tab.")
     host.notes:SetText(state.hosting and table.concat(state.notes, "\n") or "")
 
-    host.playersLabel:SetText("Players" .. (state.hosting and (" (" .. (state.connected + 1) .. "/" .. state.max .. " with you)") or ""))
     for index = 1, MAX_ROWS do
         local row, player = host.rows[index], state.players[index]
         if player then
-            row.id = player.id
-            row.banned = player.banned
-            row.cohost = player.cohost
-            local color = player.banned and "|cffff4040" or (player.online and "|cff20ff20" or "|cff888888")
-            row.name:SetText(color .. player.name .. "|r" .. (player.cohost and " |cffffd100[Co-host]|r" or ""))
+            row.id, row.banned, row.isCohost = player.id, player.banned, player.cohost
+            if player.banned then row.dot:SetVertexColor(1, 0.25, 0.2)
+            elseif player.online then row.dot:SetVertexColor(0.3, 1, 0.3)
+            else row.dot:SetVertexColor(0.45, 0.45, 0.45) end
+            row.name:SetText((player.banned and "|cffff6060" or (player.online and "|cffffffff" or "|cff999999")) .. player.name .. "|r"
+                .. (player.cohost and "  |cffffd100[Co-host]|r" or "") .. (player.banned and "  |cffff6060banned|r" or ""))
             row.ban:SetText(player.banned and "Unban" or "Ban")
             row.cohost:SetText(player.cohost and "Not co-host" or "Co-host")
             if player.online then row.kick:Enable() else row.kick:Disable() end
@@ -291,12 +241,15 @@ local function ShowHostState(lines)
             row:Hide()
         end
     end
+    host.empty:SetText(getn(state.players) == 0 and (state.hosting and "Nobody has joined yet." or "Friends who join your world show up here.") or "")
 end
 
-local function RefreshHost()
+ShowHostState(nil)     -- not hosting until the agent says otherwise
+
+function lobby.Refresh()
     Call("GET", "/host", nil, function(lines, problem)
         if problem then
-            Status(problem, 1, 0.3, 0.3)
+            Problem(problem)
             return
         end
         ShowHostState(lines)
@@ -306,67 +259,83 @@ end
 function WC.LobbyHostAction(action, id, on)
     Call("POST", "/host/" .. action, { id = id, on = on }, function(lines, problem)
         if problem then
-            Status(problem, 1, 0.3, 0.3)
+            Problem(problem)
             return
         end
         ShowHostState(lines)
         local done = { kick = "Kicked.", ban = "Banned: they can't rejoin this world.", unban = "Unbanned.",
             cohost = on == "1" and "Co-host: they get GM powers in your world after their next login." or "No longer a co-host." }
-        Status(done[action] or "", 0.1, 1, 0.1)
+        Good(done[action] or "")
     end)
 end
 
 host.toggle:SetScript("OnClick", function()
+    PlaySound("igMainMenuOptionCheckBoxOn")
     if lobby.host and lobby.host.hosting then
         Status("Stopping...")
         Call("POST", "/host/close", nil, function(lines, problem)
-            if problem then Status(problem, 1, 0.3, 0.3) return end
+            if problem then Problem(problem) return end
             ShowHostState(lines)
             Status("You stopped hosting. Friends in your world were sent home.")
         end)
     else
         Status("Opening your world to friends...")
         Call("POST", "/host/open", { password = host.password:GetText(), max = host.max:GetText(), name = UnitName("player") }, function(lines, problem)
-            if problem then Status(problem, 1, 0.3, 0.3) return end
+            if problem then Problem(problem) return end
             ShowHostState(lines)
-            Status("You're hosting! Friends join with a code. You have GM powers in your world.", 0.1, 1, 0.1)
+            Good("You're hosting! Friends join with a code. You have GM powers in your world.")
+            PlaySound("igQuestListComplete")
         end)
     end
 end)
 
 -- ---------------------------------------------------------------------------
--- Join a friend
+-- Join
 -- ---------------------------------------------------------------------------
 
+local joinPage = tabs:Add("join", "Join", function() lobby.JoinedView() end)
 local join = {}
 
-join.codeLabel = Label(joinPanel, "Lobby code (or address)", "GameFontHighlightSmall")
-join.codeLabel:SetPoint("TOPLEFT", joinPanel, "TOPLEFT", 0, 0)
-join.code = EditBox(joinPanel, 356)
+join.heading = UI.Heading(joinPage, "Play in a friend's world", 596)
+join.heading:SetPoint("TOPLEFT", joinPage, "TOPLEFT", 2, -4)
+
+join.codeLabel = UI.Label(joinPage, "Lobby code (or address)", "GameFontHighlightSmall")
+join.codeLabel:SetPoint("TOPLEFT", join.heading, "BOTTOMLEFT", 0, -16)
+join.code = UI.EditBox(joinPage, 420)
 join.code:SetPoint("TOPLEFT", join.codeLabel, "BOTTOMLEFT", 0, -4)
 
-join.passwordLabel = Label(joinPanel, "Lobby password (if they set one)", "GameFontHighlightSmall")
-join.passwordLabel:SetPoint("TOPLEFT", join.code, "BOTTOMLEFT", 0, -10)
-join.password = EditBox(joinPanel, 200)
+join.passwordLabel = UI.Label(joinPage, "Lobby password (if they set one)", "GameFontHighlightSmall")
+join.passwordLabel:SetPoint("TOPLEFT", join.code, "BOTTOMLEFT", 0, -12)
+join.password = UI.EditBox(joinPage, 200)
 join.password:SetPoint("TOPLEFT", join.passwordLabel, "BOTTOMLEFT", 0, -4)
 
-join.button = Button(joinPanel, "Join", 150, nil)
-join.button:SetPoint("TOPLEFT", join.password, "BOTTOMLEFT", 0, -12)
+join.button = UI.Button(joinPage, "Join their world", 170, nil, 28)
+join.button:SetPoint("TOPLEFT", join.password, "BOTTOMLEFT", 0, -14)
 
-join.help = Label(joinPanel, "You'll log out and arrive at your friend's character screen. Characters you make there live in their world. Come back here and click Leave to go home.", "GameFontHighlightSmall")
-join.help:SetPoint("TOPLEFT", join.button, "BOTTOMLEFT", 0, -14)
-join.help:SetWidth(356)
+join.helpBox = UI.Inset(joinPage)
+join.helpBox:SetPoint("TOPLEFT", join.button, "BOTTOMLEFT", 0, -20)
+join.helpBox:SetPoint("RIGHT", joinPage, "RIGHT", 0, 0)
+join.helpBox:SetHeight(92)
+join.helpIcon = join.helpBox:CreateTexture(nil, "ARTWORK")
+join.helpIcon:SetTexture("Interface\\Icons\\INV_Misc_Note_01")
+join.helpIcon:SetWidth(36)
+join.helpIcon:SetHeight(36)
+join.helpIcon:SetPoint("TOPLEFT", join.helpBox, "TOPLEFT", 12, -12)
+join.help = UI.Label(join.helpBox, "You'll log out and arrive at your friend's character screen. Characters you make there live in their world, and are still there the next time they host. Come back to this tab and click Leave to go home.", "GameFontHighlightSmall")
+join.help:SetPoint("TOPLEFT", join.helpIcon, "TOPRIGHT", 12, 0)
+join.help:SetWidth(520)
 
-join.joinedText = Label(joinPanel, "", "GameFontNormalLarge")
-join.joinedText:SetPoint("TOPLEFT", joinPanel, "TOPLEFT", 0, -10)
-join.joinedText:SetWidth(356)
-join.leave = Button(joinPanel, "Leave and go home", 180, nil)
-join.leave:SetPoint("TOPLEFT", join.joinedText, "BOTTOMLEFT", 0, -16)
+join.joinedText = UI.Label(joinPage, "", "GameFontNormalLarge")
+UI.Font(join.joinedText, 18, true)
+join.joinedText:SetPoint("TOPLEFT", join.heading, "BOTTOMLEFT", 0, -24)
+join.joinedText:SetWidth(560)
+join.leave = UI.Button(joinPage, "Leave and go home", 190, nil, 28)
+join.leave:SetPoint("TOPLEFT", join.joinedText, "BOTTOMLEFT", 0, -18)
 
-local function JoinedView()
+function lobby.JoinedView()
     local gate = Available() and WC_Lobby_GetGate() or nil
     local joined = gate ~= nil
-    for _, part in ipairs({ join.codeLabel, join.code, join.passwordLabel, join.password, join.button, join.help }) do
+    for _, part in ipairs({ join.codeLabel, join.code, join.passwordLabel, join.password, join.button, join.helpBox }) do
         if joined then part:Hide() else part:Show() end
     end
     if joined then
@@ -381,15 +350,16 @@ local function JoinedView()
 end
 
 local function SwitchWorlds(message)
-    Status(message, 0.1, 1, 0.1)
+    Good(message)
     WC_Lobby_RequestSwitch()
     Logout()
 end
 
 join.button:SetScript("OnClick", function()
+    PlaySound("igMainMenuOptionCheckBoxOn")
     local code = join.code:GetText()
     if code == "" then
-        Status("Enter the lobby code your friend gave you.", 1, 0.3, 0.3)
+        Problem("Enter the lobby code your friend gave you.")
         return
     end
     join.button:Disable()
@@ -398,7 +368,7 @@ join.button:SetScript("OnClick", function()
         join.button:Enable()
         local f = lines and lines[1]
         if problem or not f or f[1] ~= "joined" then
-            Status(problem or "Couldn't join.", 1, 0.3, 0.3)
+            Problem(problem or "Couldn't join.")
             return
         end
         lobby.joinedName = f[6]
@@ -409,6 +379,7 @@ join.button:SetScript("OnClick", function()
 end)
 
 join.leave:SetScript("OnClick", function()
+    PlaySound("igMainMenuOptionCheckBoxOn")
     Call("POST", "/join/leave", nil, function() end)
     WC_Lobby_SetGate(nil)
     lobby.joinedName = nil
@@ -417,40 +388,51 @@ join.leave:SetScript("OnClick", function()
 end)
 
 -- ---------------------------------------------------------------------------
--- Opening the panel
+-- Opening the window
 -- ---------------------------------------------------------------------------
 
-frame:SetScript("OnShow", function()
-    Status("")
+window.unavailable = UI.Label(window.content, "Hosting and joining need the Wild Cards client (WildCardsOfAzeroth.exe) and its launcher.", "GameFontHighlight")
+window.unavailable:SetPoint("CENTER", window.content, "CENTER", 0, 0)
+window.unavailable:SetWidth(460)
+window.unavailable:SetJustifyH("CENTER")
+window.unavailable:Hide()
+
+window:SetScript("OnShow", function()
+    PlaySound("igCharacterInfoOpen")
+    lobby.joinedName = lobby.joinedName or WildCardsDB.joinedName
     if not Available() then
-        hostPanel:Hide()
-        joinPanel:Hide()
-        frame.hostTab:Disable()
-        frame.joinTab:Disable()
-        Status("Hosting and joining need the Wild Cards client (WildCardsOfAzeroth.exe) and its launcher.", 1, 0.3, 0.3)
+        window.unavailable:Show()
+        hostPage:Hide()
+        joinPage:Hide()
         return
     end
-    lobby.joinedName = lobby.joinedName or WildCardsDB.joinedName
-    if JoinedView() then
-        ShowTab("join")
-    else
-        ShowTab(lobby.tab)
-        RefreshHost()
-    end
+    window.unavailable:Hide()
 end)
 
-frame:SetScript("OnUpdate", function()
+window:SetScript("OnUpdate", function()
     this.since = (this.since or 0) + arg1
     if this.since >= POLL_SECONDS then
         this.since = 0
-        if lobby.tab == "host" and lobby.host and lobby.host.hosting and getn(lobby.calls) == 0 then
-            RefreshHost()
+        if tabs.selected == "host" and lobby.host and lobby.host.hosting and getn(lobby.calls) == 0 then
+            lobby.Refresh()
         end
     end
 end)
 
+-- Opens the window on a tab (default: Join while in a friend's world, else Host).
+function WC.ShowLobby(tab)
+    window:Show()
+    if not Available() and not tab then
+        return
+    end
+    if not tab then
+        tab = (Available() and WC_Lobby_GetGate()) and "join" or "host"
+    end
+    tabs:Select(tab)
+end
+
 function WC.ToggleLobby()
-    if frame:IsShown() then frame:Hide() else frame:Show() end
+    if window:IsShown() then window:Hide() else WC.ShowLobby() end
 end
 
 -- Esc menu button.
@@ -460,7 +442,7 @@ if GameMenuFrame and GameMenuButtonContinue then
     menuButton:SetPoint("TOP", GameMenuButtonContinue, "BOTTOM", 0, -1)
     menuButton:SetScript("OnClick", function()
         HideUIPanel(GameMenuFrame)
-        WC.ToggleLobby()
+        WC.ShowLobby()
     end)
     GameMenuFrame:SetHeight(GameMenuFrame:GetHeight() + 22)
 end

@@ -7,8 +7,11 @@
 ## SavedVariablesPerCharacter: WildCardsCharDB
 WCIcons.lua
 WCCore.lua
+WCTheme.lua
 WCOffer.lua
 WCPowerBars.lua
-WCDeck.lua
+WCBook.lua
+WCActionBar.lua
+WCRevive.lua
 WCLobby.lua
 WCGMMenu.lua

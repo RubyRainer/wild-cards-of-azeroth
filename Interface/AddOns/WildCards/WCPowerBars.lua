@@ -5,25 +5,30 @@
 -- and show all three. "/wc bars unlock" lets you drag them anywhere; the
 -- position is saved per character. The server sends the values in WC~pw lines.
 
-local BAR_WIDTH, BAR_HEIGHT, BAR_GAP = 119, 10, 2
-local TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
+local UI = WC.UI
+local BAR_WIDTH, BAR_HEIGHT, BAR_GAP = 118, 10, 2
+local TEXTURE = UI.TEX .. "Bar"
 
 local holder = CreateFrame("Frame", "WildCardsPowerBars", UIParent)
-holder:SetWidth(BAR_WIDTH + 8)
-holder:SetHeight(3 * BAR_HEIGHT + 2 * BAR_GAP + 8)
+holder:SetWidth(BAR_WIDTH + 12)
+holder:SetHeight(3 * BAR_HEIGHT + 2 * BAR_GAP + 12)
 holder:SetMovable(true)
 holder:SetClampedToScreen(true)
 holder:RegisterForDrag("LeftButton")
+holder:SetBackdrop({
+    bgFile = UI.WHITE,
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 10,
+    insets = { left = 2, right = 2, top = 2, bottom = 2 },
+})
+holder:SetBackdropColor(0.03, 0.025, 0.02, 0.75)
+holder:SetBackdropBorderColor(0.85, 0.68, 0.32, 0.9)
 holder:Hide()
 
-holder.backdrop = holder:CreateTexture(nil, "BACKGROUND")
-holder.backdrop:SetAllPoints(holder)
-holder.backdrop:SetTexture(0, 0, 0, 0.45)
-
 local POWERS = {
-    { key = "mana",   label = "Mana",   r = 0.00, g = 0.55, b = 1.00, scale = 1 },
-    { key = "rage",   label = "Rage",   r = 0.90, g = 0.10, b = 0.10, scale = 10 },
-    { key = "energy", label = "Energy", r = 1.00, g = 0.85, b = 0.10, scale = 1 },
+    { key = "mana",   label = "Mana",   r = 0.10, g = 0.50, b = 1.00, scale = 1 },
+    { key = "rage",   label = "Rage",   r = 0.90, g = 0.12, b = 0.10, scale = 10 },
+    { key = "energy", label = "Energy", r = 1.00, g = 0.82, b = 0.12, scale = 1 },
 }
 
 local bars = {}
@@ -31,7 +36,7 @@ for index, power in ipairs(POWERS) do
     local bar = CreateFrame("StatusBar", "WildCardsPowerBar" .. power.label, holder)
     bar:SetWidth(BAR_WIDTH)
     bar:SetHeight(BAR_HEIGHT)
-    bar:SetPoint("TOPLEFT", holder, "TOPLEFT", 4, -4 - (index - 1) * (BAR_HEIGHT + BAR_GAP))
+    bar:SetPoint("TOPLEFT", holder, "TOPLEFT", 6, -6 - (index - 1) * (BAR_HEIGHT + BAR_GAP))
     bar:SetStatusBarTexture(TEXTURE)
     bar:SetStatusBarColor(power.r, power.g, power.b)
     bar:SetMinMaxValues(0, 1)
@@ -40,12 +45,12 @@ for index, power in ipairs(POWERS) do
 
     bar.bg = bar:CreateTexture(nil, "BACKGROUND")
     bar.bg:SetAllPoints(bar)
-    bar.bg:SetTexture(TEXTURE)
-    bar.bg:SetVertexColor(power.r * 0.25, power.g * 0.25, power.b * 0.25, 0.8)
+    bar.bg:SetTexture(UI.WHITE)
+    bar.bg:SetVertexColor(power.r * 0.18, power.g * 0.18, power.b * 0.18, 0.9)
 
-    bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bar.text = bar:CreateFontString(nil, "OVERLAY")
+    bar.text:SetFont(UI.BODY_FONT, 9, "OUTLINE")
     bar.text:SetPoint("CENTER", bar, "CENTER", 0, 0)
-    bar.text:SetTextHeight(9)
     bar.power = power
     bars[power.key] = bar
 end
@@ -53,7 +58,7 @@ end
 local function DefaultPosition()
     holder:ClearAllPoints()
     -- Under the health and power bars of the player frame.
-    holder:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", 102, -62)
+    holder:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", 100, -60)
 end
 
 local function SavePosition()
@@ -79,10 +84,10 @@ function WC.SetBarsLocked(locked)
     WildCardsCharDB.barsLocked = locked
     holder:EnableMouse(not locked)
     if locked then
-        holder.backdrop:SetTexture(0, 0, 0, 0.45)
+        holder:SetBackdropBorderColor(0.85, 0.68, 0.32, 0.9)
         WC.Print("Power bars locked.")
     else
-        holder.backdrop:SetTexture(0.2, 0.6, 1, 0.45)
+        holder:SetBackdropBorderColor(0.3, 0.75, 1, 1)
         WC.Print("Power bars unlocked: drag them where you want, then type /wc bars lock.")
     end
 end

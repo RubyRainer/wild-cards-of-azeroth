@@ -1,17 +1,17 @@
--- Wild Cards of Azeroth: the host's GM menu (/wc gm, or the GM Menu button in
--- the Esc menu and the Lobby panel), for the host and co-hosts.
+-- Wild Cards of Azeroth: the host's GM tabs in the lobby window (/wc gm, or
+-- the GM Menu button in the Esc menu), for the host and co-hosts.
 --
+--   Players   who's online; go to, summon, revive, level up, repair, kick
 --   Commands  every GM command your account can use, searchable, with its
 --             help; type the arguments and Run (or use your target's name)
---   Players   who's online; go to, summon, revive, level up, repair, kick
 --   Cards     give or take an ability card, deal picks, add stat cards, reset
 --   World     the host's settings for this world (XP rate, cards per offer...)
 --   Log       GM actions that touched other players (everyone can read it)
 --
 -- Also here: the [Host] / [Co-host] tags on chat lines and unit tooltips.
 
-local ROWS = 13
-local ROW_HEIGHT = 18
+local UI = WC.UI
+local window, tabs = WC.LobbyWindow, WC.LobbyTabs
 
 local gm = {
     security = 0,
@@ -21,8 +21,6 @@ local gm = {
     players = {}, incomingPlayers = nil,
     settings = {},
     log = {}, incomingLog = nil,
-    filter = "",
-    offset = 0,
     selected = nil,
     selectedPlayer = nil,
 }
@@ -34,6 +32,8 @@ end
 local function IsStaff()
     return gm.security >= 3
 end
+
+local function Note(text, r, g, b) window:Status(text, r, g, b) end
 
 -- ---------------------------------------------------------------------------
 -- [Host] / [Co-host] tags
@@ -71,223 +71,154 @@ tooltipWatch:SetScript("OnEvent", function()
 end)
 
 -- ---------------------------------------------------------------------------
--- Frame and tabs
+-- Players
 -- ---------------------------------------------------------------------------
 
-local frame = CreateFrame("Frame", "WildCardsGMFrame", UIParent)
-frame:SetWidth(560)
-frame:SetHeight(480)
-frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
-frame:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true, tileSize = 32, edgeSize = 32,
-    insets = { left = 11, right = 12, top = 12, bottom = 11 },
-})
-frame:SetFrameStrata("DIALOG")
-frame:SetMovable(true)
-frame:EnableMouse(true)
-frame:RegisterForDrag("LeftButton")
-frame:SetScript("OnDragStart", function() this:StartMoving() end)
-frame:SetScript("OnDragStop", function() this:StopMovingOrSizing() end)
-frame:Hide()
-tinsert(UISpecialFrames, "WildCardsGMFrame")
+local playersPage = tabs:Add("players", "Players", function() Run("wc gm players") end, IsStaff)
 
-frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-frame.title:SetPoint("TOP", frame, "TOP", 0, -18)
-frame.title:SetText("Wild Cards GM Menu")
+local playersHeading = UI.Heading(playersPage, "Online now", 290)
+playersHeading:SetPoint("TOPLEFT", playersPage, "TOPLEFT", 2, -4)
+local playerList = UI.List(playersPage, 300, 22, 16, function(item)
+    gm.selectedPlayer = item.name
+    WC.GMRefreshPlayers()
+end)
+playerList.frame:SetPoint("TOPLEFT", playersPage, "TOPLEFT", 0, -26)
 
-frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
+local who = CreateFrame("Frame", nil, playersPage)
+who:SetPoint("TOPLEFT", playersPage, "TOPLEFT", 316, -4)
+who:SetPoint("BOTTOMRIGHT", playersPage, "BOTTOMRIGHT", 0, 0)
+who.heading = UI.Heading(who, "Selected player", 280)
+who.heading:SetPoint("TOPLEFT", who, "TOPLEFT", 0, 0)
+who.name = who:CreateFontString(nil, "OVERLAY")
+UI.Font(who.name, 20, true)
+who.name:SetPoint("TOPLEFT", who.heading, "BOTTOMLEFT", 0, -14)
+who.info = UI.Label(who, "Pick a player from the list.", "GameFontHighlight")
+who.info:SetPoint("TOPLEFT", who.name, "BOTTOMLEFT", 0, -4)
+who.classIcon = who:CreateTexture(nil, "ARTWORK")
+who.classIcon:SetWidth(36)
+who.classIcon:SetHeight(36)
+who.classIcon:SetPoint("TOPRIGHT", who, "TOPRIGHT", -4, -20)
 
-frame.note = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-frame.note:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 18)
-frame.note:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 18)
-frame.note:SetJustifyH("LEFT")
-
-local function Note(text, r, g, b)
-    frame.note:SetText(text or "")
-    frame.note:SetTextColor(r or 1, g or 0.82, b or 0)
-end
-
-local function Button(parent, label, width, onClick)
-    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    button:SetWidth(width)
-    button:SetHeight(22)
-    button:SetText(label)
-    button:SetScript("OnClick", onClick)
-    return button
-end
-
-local function Label(parent, text, template)
-    local label = parent:CreateFontString(nil, "OVERLAY", template or "GameFontNormal")
-    label:SetText(text)
-    label:SetJustifyH("LEFT")
-    return label
-end
-
-local function EditBox(parent, width)
-    local box = CreateFrame("EditBox", nil, parent)
-    box:SetWidth(width)
-    box:SetHeight(22)
-    box:SetAutoFocus(false)
-    box:SetFontObject(ChatFontNormal)
-    box:SetTextInsets(6, 6, 0, 0)
-    box:SetBackdrop({
-        bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    box:SetBackdropColor(0, 0, 0, 0.6)
-    box:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
-    box:SetScript("OnEscapePressed", function() this:ClearFocus() end)
-    return box
-end
-
-local panels, tabs = {}, {}
-local TAB_NAMES = { "Commands", "Players", "Cards", "World", "Log" }
-
-local function ShowTab(name)
-    gm.tab = name
-    for _, tabName in ipairs(TAB_NAMES) do
-        if tabName == name then
-            panels[tabName]:Show()
-            tabs[tabName]:LockHighlight()
-        else
-            panels[tabName]:Hide()
-            tabs[tabName]:UnlockHighlight()
+local PLAYER_ACTIONS = {
+    { "Go to them", function(name) return "goname " .. name end },
+    { "Summon here", function(name) return "namego " .. name end },
+    { "Revive", function(name) return "revive " .. name end },
+    { "Repair gear", function(name) return "repairitems " .. name end },
+    { "Level +1", function(name) return "levelup " .. name .. " 1" end },
+    { "Level +10", function(name) return "levelup " .. name .. " 10" end },
+    { "Mute 10 min", function(name) return "mute " .. name .. " 10" end },
+    { "Kick", function(name) return "kick " .. name end },
+}
+for index, action in ipairs(PLAYER_ACTIONS) do
+    local build, label = action[2], action[1]
+    local b = UI.Button(who, label, 134, function()
+        if not gm.selectedPlayer then
+            Note("Pick a player first.", 1, 0.3, 0.3)
+            return
         end
-    end
-    Note("")
-    if name == "Commands" and getn(gm.commands) == 0 then
-        Run("wc gm list")
-    elseif name == "Players" or name == "Cards" then
-        Run("wc gm players")
-    elseif name == "World" then
-        Run("wc settings")
-    elseif name == "Log" then
-        Run("wc gm log")
-    end
+        Run(build(gm.selectedPlayer))
+        Note(label .. ": " .. gm.selectedPlayer, 0.3, 1, 0.3)
+    end, 26)
+    local column, row = mod(index - 1, 2), floor((index - 1) / 2)
+    b:SetPoint("TOPLEFT", who, "TOPLEFT", column * 142, -96 - row * 32)
 end
+local refreshPlayers = UI.Button(who, "Refresh list", 134, function() Run("wc gm players") end, 24)
+refreshPlayers:SetPoint("TOPLEFT", who, "TOPLEFT", 0, -236)
+local cardsFor = UI.Button(who, "Their cards...", 134, function() tabs:Select("cards") end, 24)
+cardsFor:SetPoint("LEFT", refreshPlayers, "RIGHT", 8, 0)
 
-for index, name in ipairs(TAB_NAMES) do
-    local tabName = name
-    local tab = Button(frame, name, 96, function() ShowTab(tabName) end)
-    tab:SetPoint("TOPLEFT", frame, "TOPLEFT", 22 + (index - 1) * 104, -44)
-    tabs[name] = tab
-    local panel = CreateFrame("Frame", nil, frame)
-    panel:SetPoint("TOPLEFT", frame, "TOPLEFT", 22, -76)
-    panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -22, 40)
-    panel:Hide()
-    panels[name] = panel
-end
-
--- A list of clickable rows with mouse-wheel scrolling.
-local function ScrollList(parent, top, height, rowCount, onClick)
-    local list = { rows = {}, offset = 0, items = {} }
-    local holder = CreateFrame("Frame", nil, parent)
-    holder:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, top)
-    holder:SetWidth(parent:GetWidth() > 0 and parent:GetWidth() or 516)
-    holder:SetHeight(height)
-    holder:EnableMouseWheel(true)
-    list.holder = holder
-    for index = 1, rowCount do
-        local row = CreateFrame("Button", nil, holder)
-        row:SetHeight(ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
-        row:SetPoint("RIGHT", holder, "RIGHT", -20, 0)
-        row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.text:SetPoint("LEFT", row, "LEFT", 4, 0)
-        row.text:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-        row.text:SetJustifyH("LEFT")
-        row.highlight = row:CreateTexture(nil, "HIGHLIGHT")
-        row.highlight:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-        row.highlight:SetBlendMode("ADD")
-        row.highlight:SetAllPoints(row)
-        row:SetScript("OnClick", function()
-            if this.item and onClick then onClick(this.item) end
-        end)
-        list.rows[index] = row
+function WC.GMRefreshPlayers()
+    playerList.items = gm.players
+    playerList.selected = nil
+    for _, item in ipairs(gm.players) do
+        if item.name == gm.selectedPlayer then playerList.selected = item end
     end
-    function list:Refresh(format)
-        local count = getn(self.items)
-        self.offset = max(0, min(self.offset, count - rowCount))
-        for index = 1, rowCount do
-            local row, item = self.rows[index], self.items[self.offset + index]
-            row.item = item
-            if item then
-                row.text:SetText(format(item))
-                row:Show()
-            else
-                row:Hide()
-            end
-        end
-        self.format = format
-    end
-    holder:SetScript("OnMouseWheel", function()
-        list.offset = list.offset - arg1 * 3
-        list:Refresh(list.format)
+    playerList:Refresh(function(row, item)
+        local class = WC.CLASS[item.class]
+        local role = item.role ~= "" and ("  |cff" .. (TAG_COLOR[item.role] or "ffd100") .. "[" .. item.role .. "]|r") or ""
+        row.text:SetText("|cffffffff" .. item.name .. "|r  |cff" .. (class and class.hex or "aaaaaa") .. item.level .. " "
+            .. (class and class.name or "") .. "|r" .. role)
     end)
-    return list
+    local selected = playerList.selected
+    if selected then
+        local class = WC.CLASS[selected.class]
+        who.name:SetText(selected.name)
+        who.name:SetTextColor(1, 0.86, 0.45)
+        who.info:SetText("Level " .. selected.level .. " " .. (class and ("|cff" .. class.hex .. class.name .. "|r") or "")
+            .. (selected.role ~= "" and ("   |cff" .. (TAG_COLOR[selected.role] or "ffd100") .. selected.role .. "|r") or ""))
+        UI.ClassIcon(who.classIcon, selected.class)
+    else
+        who.name:SetText("")
+        who.info:SetText("Pick a player from the list.")
+        who.classIcon:Hide()
+    end
 end
 
 -- ---------------------------------------------------------------------------
 -- Commands
 -- ---------------------------------------------------------------------------
 
-local commandsPanel = panels.Commands
-local search = EditBox(commandsPanel, 220)
-search:SetPoint("TOPLEFT", commandsPanel, "TOPLEFT", 0, 0)
-local searchLabel = Label(commandsPanel, "Search", "GameFontHighlightSmall")
-searchLabel:SetPoint("LEFT", search, "RIGHT", 6, 0)
+local commandsPage = tabs:Add("commands", "Commands", function()
+    if getn(gm.commands) == 0 then Run("wc gm list") end
+end, IsStaff)
+
+local search = UI.EditBox(commandsPage, 240)
+search:SetPoint("TOPLEFT", commandsPage, "TOPLEFT", 0, 0)
+local searchLabel = UI.Label(commandsPage, "Search commands", "GameFontDisableSmall")
+searchLabel:SetPoint("LEFT", search, "RIGHT", 8, 0)
 
 local QUICK = { "all", "tele", "modify", "learn", "character", "cheat", "npc", "lookup", "wc" }
 for index, word in ipairs(QUICK) do
     local filter = word
-    local quick = Button(commandsPanel, word, 30 + strlen(word) * 5, nil)
-    quick:SetPoint("TOPLEFT", commandsPanel, "TOPLEFT", 0 + (index - 1) * 57, -26)
-    quick:SetWidth(54)
-    quick:SetScript("OnClick", function()
+    local quick = UI.Button(commandsPage, word, 62, function()
         search:SetText(filter == "all" and "" or (filter .. " "))
         search:ClearFocus()
-    end)
+    end, 20)
+    quick:SetPoint("TOPLEFT", commandsPage, "TOPLEFT", (index - 1) * 66, -30)
 end
 
-local selectedName = Label(commandsPanel, "", "GameFontNormal")
-selectedName:SetPoint("TOPLEFT", commandsPanel, "TOPLEFT", 0, -296)
-local selectedHelp = Label(commandsPanel, "Pick a command from the list.", "GameFontHighlightSmall")
+local SECURITY_COLOR = { [0] = "ffffff", [1] = "a0ffa0", [2] = "a0ffa0", [3] = "ffd100", [4] = "ff9933", [5] = "ff6060", [6] = "ff4040" }
+
+local selectedName, selectedHelp, argsBox
+local commandList = UI.List(commandsPage, 596, 18, 12, function(item)
+    gm.selected = item
+    selectedName:SetText("." .. item.name)
+    selectedHelp:SetText(item.help ~= "" and item.help or "No help text for this command.")
+    argsBox:SetText("")
+    WC.GMFilterCommands(true)
+end)
+commandList.frame:SetPoint("TOPLEFT", commandsPage, "TOPLEFT", 0, -58)
+
+selectedName = commandsPage:CreateFontString(nil, "OVERLAY")
+UI.Font(selectedName, 15, true)
+selectedName:SetTextColor(1, 0.86, 0.45)
+selectedName:SetPoint("TOPLEFT", commandList.frame, "BOTTOMLEFT", 2, -10)
+selectedHelp = UI.Label(commandsPage, "Pick a command from the list.", "GameFontHighlightSmall")
 selectedHelp:SetPoint("TOPLEFT", selectedName, "BOTTOMLEFT", 0, -4)
-selectedHelp:SetWidth(516)
-local argsBox = EditBox(commandsPanel, 300)
-argsBox:SetPoint("TOPLEFT", commandsPanel, "TOPLEFT", 0, -352)
-local useTarget = Button(commandsPanel, "Use target", 90, function()
+selectedHelp:SetWidth(590)
+argsBox = UI.EditBox(commandsPage, 330)
+argsBox:SetPoint("BOTTOMLEFT", commandsPage, "BOTTOMLEFT", 0, 4)
+local useTarget = UI.Button(commandsPage, "Use target", 100, function()
     local name = UnitName("target")
     if name then
         local text = argsBox:GetText()
         argsBox:SetText((text ~= "" and (text .. " ") or "") .. name)
     end
-end)
+end, 24)
 useTarget:SetPoint("LEFT", argsBox, "RIGHT", 6, 0)
-local runButton = Button(commandsPanel, "Run", 80, function()
-    if not gm.selected then return end
+local runButton = UI.Button(commandsPage, "Run", 90, function()
+    if not gm.selected then
+        Note("Pick a command first.", 1, 0.3, 0.3)
+        return
+    end
     local args = argsBox:GetText()
     Run(gm.selected.name .. (args ~= "" and (" " .. args) or ""))
-    Note("Ran ." .. gm.selected.name .. (args ~= "" and (" " .. args) or ""), 0.1, 1, 0.1)
-end)
+    Note("Ran ." .. gm.selected.name .. (args ~= "" and (" " .. args) or ""), 0.3, 1, 0.3)
+end, 24)
 runButton:SetPoint("LEFT", useTarget, "RIGHT", 6, 0)
 argsBox:SetScript("OnEnterPressed", function() this:ClearFocus() runButton:Click() end)
 
-local SECURITY_COLOR = { [0] = "ffffff", [1] = "a0ffa0", [2] = "a0ffa0", [3] = "ffd100", [4] = "ff9933", [5] = "ff6060", [6] = "ff4040" }
-
-local commandList = ScrollList(commandsPanel, -54, ROWS * ROW_HEIGHT, ROWS, function(item)
-    gm.selected = item
-    selectedName:SetText("." .. item.name)
-    selectedHelp:SetText(item.help ~= "" and item.help or "No help text for this command.")
-    argsBox:SetText("")
-end)
-
-local function FilterCommands()
+function WC.GMFilterCommands(keepOffset)
     local filter = strlower(search:GetText() or "")
     local items = {}
     for _, command in ipairs(gm.commands) do
@@ -296,71 +227,22 @@ local function FilterCommands()
         end
     end
     commandList.items = items
-    commandList.offset = 0
-    commandList:Refresh(function(item)
-        return "|cff" .. (SECURITY_COLOR[item.security] or "ffffff") .. "." .. item.name .. "|r  |cff888888" .. strsub(item.help, 1, 70) .. "|r"
+    commandList.selected = gm.selected
+    if not keepOffset then commandList.offset = 0 end
+    commandList:Refresh(function(row, item)
+        row.text:SetText("|cff" .. (SECURITY_COLOR[item.security] or "ffffff") .. "." .. item.name .. "|r   |cff8a8478" .. strsub(item.help, 1, 80) .. "|r")
     end)
 end
-search:SetScript("OnTextChanged", FilterCommands)
-
--- ---------------------------------------------------------------------------
--- Players
--- ---------------------------------------------------------------------------
-
-local CLASS_NAMES = { [1] = "Warrior", [2] = "Paladin", [3] = "Hunter", [4] = "Rogue", [5] = "Priest", [7] = "Shaman", [8] = "Mage", [9] = "Warlock", [11] = "Druid" }
-
-local playersPanel = panels.Players
-local playerList = ScrollList(playersPanel, 0, 12 * ROW_HEIGHT, 12, function(item)
-    gm.selectedPlayer = item.name
-    WC.GMRefreshPlayers()
-end)
-local refreshPlayers = Button(playersPanel, "Refresh", 90, function() Run("wc gm players") end)
-refreshPlayers:SetPoint("TOPLEFT", playersPanel, "TOPLEFT", 0, -224)
-local selectedPlayerText = Label(playersPanel, "Pick a player.", "GameFontNormal")
-selectedPlayerText:SetPoint("LEFT", refreshPlayers, "RIGHT", 12, 0)
-
-local PLAYER_ACTIONS = {
-    { "Go to them", function(name) return "goname " .. name end },
-    { "Summon here", function(name) return "namego " .. name end },
-    { "Revive", function(name) return "revive " .. name end },
-    { "Level +1", function(name) return "levelup " .. name .. " 1" end },
-    { "Level +10", function(name) return "levelup " .. name .. " 10" end },
-    { "Repair gear", function(name) return "repairitems " .. name end },
-    { "Mute 10 min", function(name) return "mute " .. name .. " 10" end },
-    { "Kick", function(name) return "kick " .. name end },
-}
-for index, action in ipairs(PLAYER_ACTIONS) do
-    local build = action[2]
-    local button = Button(playersPanel, action[1], 120, function()
-        if not gm.selectedPlayer then
-            Note("Pick a player first.", 1, 0.3, 0.3)
-            return
-        end
-        Run(build(gm.selectedPlayer))
-    end)
-    local column, row = mod(index - 1, 4), floor((index - 1) / 4)
-    button:SetPoint("TOPLEFT", playersPanel, "TOPLEFT", column * 128, -256 - row * 28)
-end
-
-function WC.GMRefreshPlayers()
-    playerList.items = gm.players
-    playerList:Refresh(function(item)
-        local picked = item.name == gm.selectedPlayer and "|cff20ff20> " or ""
-        local role = item.role ~= "" and ("  |cff" .. (TAG_COLOR[item.role] or "ffd100") .. "[" .. item.role .. "]|r") or ""
-        return picked .. item.name .. "|r  |cffaaaaaa" .. item.level .. " " .. (CLASS_NAMES[item.class] or "") .. "|r" .. role
-    end)
-    selectedPlayerText:SetText(gm.selectedPlayer and ("Selected: " .. gm.selectedPlayer) or "Pick a player.")
-end
+search:SetScript("OnTextChanged", function() WC.GMFilterCommands() end)
 
 -- ---------------------------------------------------------------------------
 -- Cards
 -- ---------------------------------------------------------------------------
 
-local cardsPanel = panels.Cards
-local cardsWho = Label(cardsPanel, "", "GameFontNormal")
-cardsWho:SetPoint("TOPLEFT", cardsPanel, "TOPLEFT", 0, 0)
-local cardsHint = Label(cardsPanel, "Acts on the player picked in the Players tab (or yourself).", "GameFontHighlightSmall")
-cardsHint:SetPoint("TOPLEFT", cardsWho, "BOTTOMLEFT", 0, -4)
+local cardsPage = tabs:Add("cards", "Cards", function()
+    Run("wc gm players")
+    WC.GMRefreshCardsWho()
+end, IsStaff)
 
 local function Who()
     return gm.selectedPlayer or UnitName("player")
@@ -370,35 +252,56 @@ local function CardCommand(text)
     Run("wc @" .. Who() .. " " .. text)
 end
 
-local abilityLabel = Label(cardsPanel, "Ability (name like Fireball, or a spell id)", "GameFontHighlightSmall")
-abilityLabel:SetPoint("TOPLEFT", cardsPanel, "TOPLEFT", 0, -50)
-local abilityBox = EditBox(cardsPanel, 240)
+local cardsWho = cardsPage:CreateFontString(nil, "OVERLAY")
+UI.Font(cardsWho, 18, true)
+cardsWho:SetTextColor(1, 0.86, 0.45)
+cardsWho:SetPoint("TOPLEFT", cardsPage, "TOPLEFT", 2, -2)
+local cardsHint = UI.Label(cardsPage, "Acts on the player picked in the Players tab (or yourself).", "GameFontDisableSmall")
+cardsHint:SetPoint("TOPLEFT", cardsWho, "BOTTOMLEFT", 0, -2)
+function WC.GMRefreshCardsWho()
+    cardsWho:SetText("Cards for " .. Who())
+end
+
+local abilityHeading = UI.Heading(cardsPage, "Ability cards", 596)
+abilityHeading:SetPoint("TOPLEFT", cardsPage, "TOPLEFT", 2, -50)
+local abilityLabel = UI.Label(cardsPage, "Spell name (like Fireball) or spell id", "GameFontHighlightSmall")
+abilityLabel:SetPoint("TOPLEFT", abilityHeading, "BOTTOMLEFT", 0, -10)
+local abilityBox = UI.EditBox(cardsPage, 260)
 abilityBox:SetPoint("TOPLEFT", abilityLabel, "BOTTOMLEFT", 0, -4)
-Button(cardsPanel, "Give", 70, function() CardCommand("give " .. abilityBox:GetText()) end):SetPoint("LEFT", abilityBox, "RIGHT", 6, 0)
-local takeButton = Button(cardsPanel, "Take", 70, function() CardCommand("take " .. abilityBox:GetText()) end)
-takeButton:SetPoint("LEFT", abilityBox, "RIGHT", 82, 0)
+UI.Button(cardsPage, "Give", 80, function() CardCommand("give " .. abilityBox:GetText()) end, 24):SetPoint("LEFT", abilityBox, "RIGHT", 6, 0)
+UI.Button(cardsPage, "Take", 80, function() CardCommand("take " .. abilityBox:GetText()) end, 24):SetPoint("LEFT", abilityBox, "RIGHT", 92, 0)
 
-local picksLabel = Label(cardsPanel, "Deal card picks", "GameFontHighlightSmall")
-picksLabel:SetPoint("TOPLEFT", cardsPanel, "TOPLEFT", 0, -110)
-Button(cardsPanel, "+1 ability pick", 130, function() CardCommand("deal ability 1") end):SetPoint("TOPLEFT", picksLabel, "BOTTOMLEFT", 0, -4)
-Button(cardsPanel, "+1 stat pick", 130, function() CardCommand("deal stat 1") end):SetPoint("TOPLEFT", picksLabel, "BOTTOMLEFT", 136, -4)
-Button(cardsPanel, "+5 ability picks", 130, function() CardCommand("deal ability 5") end):SetPoint("TOPLEFT", picksLabel, "BOTTOMLEFT", 272, -4)
+local picksHeading = UI.Heading(cardsPage, "Deal card picks", 596)
+picksHeading:SetPoint("TOPLEFT", cardsPage, "TOPLEFT", 2, -132)
+local p1 = UI.Button(cardsPage, "+1 ability pick", 130, function() CardCommand("deal ability 1") end, 24)
+p1:SetPoint("TOPLEFT", picksHeading, "BOTTOMLEFT", 0, -10)
+local p2 = UI.Button(cardsPage, "+5 ability picks", 130, function() CardCommand("deal ability 5") end, 24)
+p2:SetPoint("LEFT", p1, "RIGHT", 6, 0)
+local p3 = UI.Button(cardsPage, "+1 stat pick", 120, function() CardCommand("deal stat 1") end, 24)
+p3:SetPoint("LEFT", p2, "RIGHT", 6, 0)
+local p4 = UI.Button(cardsPage, "+1 talent", 80, function() CardCommand("deal talent 1") end, 24)
+p4:SetPoint("LEFT", p3, "RIGHT", 6, 0)
+local p5 = UI.Button(cardsPage, "+1 ultimate", 94, function() CardCommand("deal ultimate 1") end, 24)
+p5:SetPoint("LEFT", p4, "RIGHT", 6, 0)
 
-local statLabel = Label(cardsPanel, "Add a stat bonus (stat id, percent; negative takes away)", "GameFontHighlightSmall")
-statLabel:SetPoint("TOPLEFT", cardsPanel, "TOPLEFT", 0, -170)
-local statBox = EditBox(cardsPanel, 60)
-statBox:SetPoint("TOPLEFT", statLabel, "BOTTOMLEFT", 0, -4)
-local percentBox = EditBox(cardsPanel, 60)
+local statHeading = UI.Heading(cardsPage, "Add a stat bonus", 596)
+statHeading:SetPoint("TOPLEFT", cardsPage, "TOPLEFT", 2, -196)
+local statBox = UI.EditBox(cardsPage, 60)
+statBox:SetPoint("TOPLEFT", statHeading, "BOTTOMLEFT", 0, -10)
+local percentBox = UI.EditBox(cardsPage, 60)
 percentBox:SetPoint("LEFT", statBox, "RIGHT", 6, 0)
-Button(cardsPanel, "Add", 70, function() CardCommand("stat " .. statBox:GetText() .. " " .. percentBox:GetText()) end):SetPoint("LEFT", percentBox, "RIGHT", 6, 0)
-local statIds = Label(cardsPanel, "1 Str  2 Agi  3 Sta  4 Int  5 Spi  10 Health  11 Armor  12 Resist  20 Weapon dmg  21 Crit  30 Mana  31 Rage  32 Energy  40 XP  41 Gold  42 Lifesteal", "GameFontHighlightSmall")
-statIds:SetPoint("TOPLEFT", statBox, "BOTTOMLEFT", 0, -6)
-statIds:SetWidth(516)
+UI.Button(cardsPage, "Add", 80, function() CardCommand("stat " .. statBox:GetText() .. " " .. percentBox:GetText()) end, 24):SetPoint("LEFT", percentBox, "RIGHT", 6, 0)
+local statHelp = UI.Label(cardsPage, "Stat id, then percent (negative takes away).", "GameFontDisableSmall")
+statHelp:SetPoint("LEFT", percentBox, "RIGHT", 96, 0)
+local statIds = UI.Label(cardsPage, "1 Str  2 Agi  3 Sta  4 Int  5 Spi  10 Health  11 Armor  12 Resist  13 Dodge  20 Weapon dmg  21 Crit  22 Spell crit  23 Hit  24 Spell dmg  25 Healing  26 Haste  27 Speed  28 Cooldowns  30 Mana  31 Rage  32 Energy  40 XP  41 Gold  42 Lifesteal", "GameFontHighlightSmall")
+statIds:SetPoint("TOPLEFT", statBox, "BOTTOMLEFT", 0, -8)
+statIds:SetWidth(596)
 
-local otherLabel = Label(cardsPanel, "Other", "GameFontHighlightSmall")
-otherLabel:SetPoint("TOPLEFT", cardsPanel, "TOPLEFT", 0, -262)
-Button(cardsPanel, "Show their cards", 140, function() CardCommand("info") end):SetPoint("TOPLEFT", otherLabel, "BOTTOMLEFT", 0, -4)
-Button(cardsPanel, "Reset all their cards", 170, function()
+local otherHeading = UI.Heading(cardsPage, "Other", 596)
+otherHeading:SetPoint("TOPLEFT", cardsPage, "TOPLEFT", 2, -294)
+local showCards = UI.Button(cardsPage, "Show their cards", 160, function() CardCommand("info") end, 24)
+showCards:SetPoint("TOPLEFT", otherHeading, "BOTTOMLEFT", 0, -10)
+local resetCards = UI.Button(cardsPage, "Reset all their cards", 180, function()
     StaticPopupDialogs["WILDCARDS_RESET_CARDS"] = {
         text = "Reset every card " .. Who() .. " has? Their abilities and stat cards are removed, and every level becomes a pick again.",
         button1 = YES, button2 = NO,
@@ -406,51 +309,60 @@ Button(cardsPanel, "Reset all their cards", 170, function()
         timeout = 0, whileDead = 1, hideOnEscape = 1,
     }
     StaticPopup_Show("WILDCARDS_RESET_CARDS")
-end):SetPoint("TOPLEFT", otherLabel, "BOTTOMLEFT", 146, -4)
+end, 24)
+resetCards:SetPoint("LEFT", showCards, "RIGHT", 8, 0)
 
 -- ---------------------------------------------------------------------------
 -- World (host only)
 -- ---------------------------------------------------------------------------
 
-local worldPanel = panels.World
-local worldHint = Label(worldPanel, "", "GameFontHighlightSmall")
-worldHint:SetPoint("TOPLEFT", worldPanel, "TOPLEFT", 0, 0)
-worldHint:SetWidth(516)
+local worldPage = tabs:Add("world", "World", function() Run("wc settings") end, IsStaff)
+local worldHint = UI.Label(worldPage, "", "GameFontHighlightSmall")
+worldHint:SetPoint("TOPLEFT", worldPage, "TOPLEFT", 2, -2)
+worldHint:SetWidth(596)
 
 local SETTINGS = {
-    { key = "xprate", label = "Experience rate", values = { "1", "2", "3", "5", "10" }, suffix = "x" },
-    { key = "cards", label = "Cards per offer", values = { "3", "4", "5", "6" }, suffix = "" },
-    { key = "statevery", label = "Stat card offer every", values = { "3", "5", "10" }, suffix = " lvls" },
-    { key = "curse", label = "Cursed stat cards", values = { "0", "10", "25", "50" }, suffix = "%" },
-    { key = "friendly", label = "Friendly factions", values = { "1", "0" }, names = { "On", "Off" } },
+    { key = "xprate", label = "Experience rate", values = { "1", "2", "3", "5", "10" }, suffix = "x", column = 1 },
+    { key = "cards", label = "Cards per offer", values = { "3", "4", "5", "6" }, suffix = "", column = 1 },
+    { key = "statevery", label = "Stat card offer every", values = { "3", "5", "10" }, suffix = " lvls", column = 1 },
+    { key = "curse", label = "Cursed stat cards", values = { "0", "10", "25", "50" }, suffix = "%", column = 1 },
+    { key = "talents", label = "Talent cards (from level 10)", values = { "1", "0" }, names = { "On", "Off" }, column = 1 },
+    { key = "friendly", label = "Friendly factions", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
+    { key = "revive", label = "Death: friends can revive you", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
+    { key = "scaling", label = "Dungeons scale to your group", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
+    { key = "difficulty", label = "Dungeon difficulty", values = { "75", "100", "125", "150" }, suffix = "%", column = 2, width = 64 },
 }
-local settingButtons = {}
-for index, setting in ipairs(SETTINGS) do
-    local label = Label(worldPanel, setting.label, "GameFontNormal")
-    label:SetPoint("TOPLEFT", worldPanel, "TOPLEFT", 0, -30 - (index - 1) * 44)
-    settingButtons[setting.key] = {}
-    for position, value in ipairs(setting.values) do
-        local key, chosen = setting.key, value
-        local text = setting.names and setting.names[position] or (value .. setting.suffix)
-        local button = Button(worldPanel, text, 70, function()
-            Run("wc set " .. key .. " " .. chosen)
-        end)
-        button:SetPoint("TOPLEFT", label, "BOTTOMLEFT", (position - 1) * 76, -4)
-        button.value = value
-        tinsert(settingButtons[setting.key], button)
+WC.GMSettings = SETTINGS
+local choices = {}
+function WC.GMBuildSettings()
+    local rows = { 0, 0 }
+    for index, setting in ipairs(SETTINGS) do
+        if not choices[setting.key] then
+            local column = setting.column or 1
+            rows[column] = rows[column] + 1
+            local heading = UI.Heading(worldPage, setting.label, 290)
+            heading:SetPoint("TOPLEFT", worldPage, "TOPLEFT", 2 + (column - 1) * 306, -26 - (rows[column] - 1) * 52)
+            local names = {}
+            for position, value in ipairs(setting.values) do
+                names[position] = setting.names and setting.names[position] or (value .. (setting.suffix or ""))
+            end
+            local key = setting.key
+            local choice = UI.Choice(worldPage, setting.values, names, setting.width or 66, function(value)
+                Run("wc set " .. key .. " " .. value)
+            end)
+            choice:Anchor("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
+            choices[setting.key] = choice
+        end
     end
 end
+WC.GMBuildSettings()
 
 function WC.GMRefreshSettings()
-    local host = gm.role == "Host"
-    worldHint:SetText(host and "Your world's settings. They change at once and are saved with your world."
+    local isHost = gm.role == "Host"
+    worldHint:SetText(isHost and "Your world's settings. They change at once and are saved with your world."
         or "|cffff6060Only the host can change these.|r")
-    for key, buttons in pairs(settingButtons) do
-        for _, button in ipairs(buttons) do
-            local current = gm.settings[key]
-            if current and tonumber(current) == tonumber(button.value) then button:LockHighlight() else button:UnlockHighlight() end
-            if host then button:Enable() else button:Disable() end
-        end
+    for key, choice in pairs(choices) do
+        choice:Set(gm.settings[key], isHost)
     end
 end
 
@@ -458,10 +370,11 @@ end
 -- Log
 -- ---------------------------------------------------------------------------
 
-local logPanel = panels.Log
-local logHint = Label(logPanel, "GM actions that touched other players, newest first. Everyone in the world can read this.", "GameFontHighlightSmall")
-logHint:SetPoint("TOPLEFT", logPanel, "TOPLEFT", 0, 0)
-local logList = ScrollList(logPanel, -20, 18 * ROW_HEIGHT, 18, nil)
+local logPage = tabs:Add("log", "GM Log", function() Run("wc gm log") end, IsStaff)
+local logHint = UI.Label(logPage, "GM actions that touched other players, newest first. Everyone in the world can read this.", "GameFontHighlightSmall")
+logHint:SetPoint("TOPLEFT", logPage, "TOPLEFT", 2, -2)
+local logList = UI.List(logPage, 596, 20, 19, nil)
+logList.frame:SetPoint("TOPLEFT", logPage, "TOPLEFT", 0, -20)
 
 function WC.GMRefreshLog()
     local items = {}
@@ -469,9 +382,9 @@ function WC.GMRefreshLog()
         tinsert(items, gm.log[index])
     end
     logList.items = items
-    logList:Refresh(function(item)
-        return "|cff888888" .. item.when .. "|r |cff" .. (TAG_COLOR[item.role] or "ffd100") .. "[" .. item.role .. "] " .. item.actor
-            .. "|r: ." .. item.command .. "  |cffaaaaaa(" .. item.target .. ")|r"
+    logList:Refresh(function(row, item)
+        row.text:SetText("|cff8a8478" .. item.when .. "|r  |cff" .. (TAG_COLOR[item.role] or "ffd100") .. "[" .. item.role .. "] " .. item.actor
+            .. "|r  ." .. item.command .. "  |cffaaaaaa(" .. item.target .. ")|r")
     end)
 end
 
@@ -479,17 +392,16 @@ end
 -- Opening
 -- ---------------------------------------------------------------------------
 
-frame:SetScript("OnShow", function()
+function WC.ToggleGMMenu()
     if not IsStaff() then
-        Note("The GM menu is for the host and co-hosts of this world.", 1, 0.3, 0.3)
-        for _, panel in pairs(panels) do panel:Hide() end
+        WC.Print("The GM menu is for the host and co-hosts of this world.")
         return
     end
-    ShowTab(gm.tab or "Commands")
-end)
-
-function WC.ToggleGMMenu()
-    if frame:IsShown() then frame:Hide() else frame:Show() end
+    if window:IsShown() and tabs.selected and tabs.selected ~= "host" and tabs.selected ~= "join" then
+        window:Hide()
+    else
+        WC.ShowLobby("players")
+    end
 end
 
 -- Esc menu: a GM Menu button under the Lobby one, shown for the host and co-hosts.
@@ -500,12 +412,13 @@ if GameMenuFrame and GameMenuButtonWildCardsLobby then
     menuButton:SetPoint("TOP", GameMenuButtonWildCardsLobby, "BOTTOM", 0, -1)
     menuButton:SetScript("OnClick", function()
         HideUIPanel(GameMenuFrame)
-        WC.ToggleGMMenu()
+        WC.ShowLobby("players")
     end)
     menuButton:Hide()
 end
 
 local function ShowMenuButton()
+    tabs:Layout()
     if not menuButton then return end
     if IsStaff() and not menuButton:IsShown() then
         menuButton:Show()
@@ -523,6 +436,7 @@ end
 WC.On("me", function(f)
     gm.security = tonumber(f[2]) or 0
     gm.role = f[3] or ""
+    WC.role = gm.role
     ShowMenuButton()
 end)
 
@@ -545,7 +459,7 @@ WC.On("cmds", function(f)
         gm.commands = gm.incomingCommands
         gm.incomingCommands = nil
         table.sort(gm.commands, function(a, b) return a.name < b.name end)
-        FilterCommands()
+        WC.GMFilterCommands()
         Note(getn(gm.commands) .. " commands. Orange and red ones are the powerful ones.", 0.8, 0.8, 0.8)
     end
 end)
@@ -563,7 +477,7 @@ WC.On("players", function(f)
         gm.incomingPlayers = nil
         table.sort(gm.players, function(a, b) return a.name < b.name end)
         WC.GMRefreshPlayers()
-        cardsWho:SetText("Player: " .. Who())
+        WC.GMRefreshCardsWho()
     end
 end)
 WC.On("pl", function(f)
@@ -595,6 +509,6 @@ WC.On("gmlog", function(f)
     else
         tinsert(gm.log, entry)
         if getn(gm.log) > 100 then tremove(gm.log, 1) end
-        if frame:IsShown() and gm.tab == "Log" then WC.GMRefreshLog() end
+        if window:IsShown() and tabs.selected == "log" then WC.GMRefreshLog() end
     end
 end)

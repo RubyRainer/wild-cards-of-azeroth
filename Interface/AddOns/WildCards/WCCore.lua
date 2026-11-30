@@ -39,7 +39,15 @@ WC = {
         [21] = "Interface\\Icons\\Ability_CriticalStrike",
         [30] = "Interface\\Icons\\Spell_Frost_ManaRecharge",
         [31] = "Interface\\Icons\\Ability_Racial_BloodRage",
-        [32] = "Interface\\Icons\\Ability_Rogue_Sprint",
+        [32] = "Interface\\Icons\\Ability_Rogue_SliceDice",
+        [13] = "Interface\\Icons\\Ability_Rogue_Feint",
+        [22] = "Interface\\Icons\\Spell_Fire_Fireball02",
+        [23] = "Interface\\Icons\\Ability_Marksmanship",
+        [24] = "Interface\\Icons\\Spell_Fire_FlameBolt",
+        [25] = "Interface\\Icons\\Spell_Holy_Heal02",
+        [26] = "Interface\\Icons\\Spell_Nature_Bloodlust",
+        [27] = "Interface\\Icons\\Ability_Rogue_Sprint",
+        [28] = "Interface\\Icons\\INV_Misc_PocketWatch_01",
         [40] = "Interface\\Icons\\Spell_Holy_SealOfWisdom",
         [41] = "Interface\\Icons\\INV_Misc_Gem_Topaz_01",
         [42] = "Interface\\Icons\\Spell_Shadow_LifeDrain",
@@ -156,6 +164,120 @@ WC.On("state", function(f)
     end
 end)
 
+-- ---------------------------------------------------------------------------
+-- What you own: ability cards and stat card totals, for the deck, the book
+-- and the pick screen's before/after numbers.
+-- ---------------------------------------------------------------------------
+
+WC.owned = {}           -- list of { cardId, spellId, rank, classId, iconId, name }
+WC.ownedById = {}       -- cardId -> entry
+WC.stats = {}           -- list of { statId, total, cards, name }
+WC.statTotals = {}      -- statId -> total percent
+WC.OnCardsChanged = {}  -- callbacks after either list changes
+
+local ownedIncoming, statsIncoming
+
+local function CardsChanged()
+    for _, callback in ipairs(WC.OnCardsChanged) do
+        callback()
+    end
+end
+
+WC.On("cards", function(f)
+    if f[2] == "begin" then
+        ownedIncoming = {}
+    elseif f[2] == "end" and ownedIncoming then
+        WC.owned = ownedIncoming
+        WC.ownedById = {}
+        for _, card in ipairs(WC.owned) do
+            WC.ownedById[card.cardId] = card
+            if WildCardsCharDB then
+                WildCardsCharDB.seen = WildCardsCharDB.seen or {}
+                WildCardsCharDB.seen[card.cardId] = true
+            end
+        end
+        ownedIncoming = nil
+        CardsChanged()
+    end
+end)
+
+WC.On("card", function(f)
+    if ownedIncoming then
+        tinsert(ownedIncoming, {
+            cardId = tonumber(f[2]) or 0,
+            spellId = tonumber(f[3]) or 0,
+            rank = tonumber(f[4]) or 1,
+            classId = tonumber(f[5]) or 0,
+            iconId = tonumber(f[6]) or 0,
+            name = f[7] or "?",
+            talent = f[8] == "t",
+            maxRank = tonumber(f[9]) or 0,
+            rarity = tonumber(f[10]) or 0,
+            school = tonumber(f[11]) or 0,
+        })
+    end
+end)
+
+-- School sets: several ability cards of one school raise its damage.
+WC.sets = {}
+local setsIncoming
+WC.On("sets", function(f)
+    if f[2] == "begin" then
+        setsIncoming = {}
+    elseif f[2] == "end" and setsIncoming then
+        WC.sets = setsIncoming
+        setsIncoming = nil
+        CardsChanged()
+    end
+end)
+WC.On("set", function(f)
+    if setsIncoming then
+        tinsert(setsIncoming, { school = tonumber(f[2]) or 0, name = f[3] or "?", cards = tonumber(f[4]) or 0,
+            bonus = tonumber(f[5]) or 0, nextAt = tonumber(f[6]) or 0, nextBonus = tonumber(f[7]) or 0 })
+    end
+end)
+
+WC.On("stats", function(f)
+    if f[2] == "begin" then
+        statsIncoming = {}
+    elseif f[2] == "end" and statsIncoming then
+        WC.stats = statsIncoming
+        WC.statTotals = {}
+        for _, stat in ipairs(WC.stats) do
+            WC.statTotals[stat.statId] = tonumber(stat.total) or 0
+        end
+        statsIncoming = nil
+        CardsChanged()
+    end
+end)
+
+WC.On("stat", function(f)
+    if statsIncoming then
+        tinsert(statsIncoming, { statId = tonumber(f[2]) or 0, total = f[3] or "0", cards = tonumber(f[4]) or 0, name = f[5] or "?" })
+    end
+end)
+
+-- Cards you have been offered or owned show in the card book; the rest are silhouettes.
+function WC.MarkSeen(cardId)
+    if WildCardsCharDB and cardId then
+        WildCardsCharDB.seen = WildCardsCharDB.seen or {}
+        WildCardsCharDB.seen[cardId] = true
+    end
+end
+
+function WC.Seen(cardId)
+    return WildCardsCharDB and WildCardsCharDB.seen and WildCardsCharDB.seen[cardId]
+end
+
+-- "12" or "12.5": a percent as the server writes it.
+function WC.Num(value)
+    value = tonumber(value) or 0
+    if value == floor(value) then
+        return tostring(value)
+    end
+    return format("%.1f", value)
+end
+
 WC.On("picked", function(f)
     UIErrorsFrame:AddMessage(f[2] or "", 1, 0.82, 0, 1, 4)
     WC.Print(f[2] or "")
@@ -172,7 +294,14 @@ SlashCmdList["WILDCARDS"] = function(message)
     if command == "" or command == "open" then
         WC.Command("open")
     elseif command == "deck" or command == "cards" then
-        if WC.ToggleDeck then WC.ToggleDeck() end
+        if WC.ToggleDeck then WC.ToggleDeck("deck") end
+    elseif command == "book" then
+        if WC.ShowBook then WC.ShowBook() end
+    elseif command == "stats" then
+        if WC.ToggleDeck then WC.ToggleDeck("stats") end
+    elseif command == "autobar off" or command == "autobar on" then
+        WildCardsDB.autoBar = command == "autobar on"
+        WC.Print("New abilities " .. (WildCardsDB.autoBar and "go onto your action bar." or "stay in your spellbook."))
     elseif command == "lobby" or command == "host" or command == "join" then
         if WC.ToggleLobby then WC.ToggleLobby() end
     elseif command == "gm" then
@@ -186,6 +315,6 @@ SlashCmdList["WILDCARDS"] = function(message)
     elseif command == "bars hide" or command == "bars show" then
         if WC.ShowBars then WC.ShowBars(command == "bars show") end
     else
-        WC.Print("/wc - show your card pick   /wc deck - your cards   /wc lobby - host or join   /wc gm - GM menu (host)   /wc bars unlock|lock|reset|hide|show")
+        WC.Print("/wc - your card pick   /wc deck - your cards   /wc book - the card book   /wc stats - stat cards   /wc lobby - host or join   /wc gm - GM menu (host)   /wc bars unlock|lock|reset|hide|show   /wc autobar on|off")
     end
 end

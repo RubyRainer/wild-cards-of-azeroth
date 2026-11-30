@@ -1,23 +1,36 @@
 -- Wild Cards of Azeroth: the card pick screen.
 --
--- The server deals an offer (WC~offer, WC~opt lines, WC~offerend); this
--- shows it as big cards that flip in. Click a card or press its number to
--- pick it. Reroll re-deals, Banish removes a card from your pool for good,
--- Skip takes gold instead, and Later (or Escape) closes the screen and keeps
--- the pick waiting. In combat the screen waits until the fight is over.
+-- The server deals an offer (WC~offer, WC~opt lines, WC~offerend); this shows
+-- it as big cards that land face down and flip over one after another, with a
+-- glow in their rarity's colour. Rare and better cards catch the light, and a
+-- Legendary sends out rays. Click a card or press its number to pick it.
+-- Reroll re-deals, Banish removes a card from your pool for good, Skip takes
+-- gold instead, and Later (or Escape) closes the screen and keeps the pick
+-- waiting. In combat the screen waits until the fight is over.
 
-local CARD_WIDTH, CARD_HEIGHT, CARD_GAP = 172, 258, 16
-local FLIP_TIME, FLIP_STAGGER = 0.22, 0.07
--- A key or click this soon after the screen opens was meant for something
--- else (an action bar key pressed as the offer appeared): ignore it.
-local INPUT_GRACE = 0.5
-local WHITE = "Interface\\Buttons\\WHITE8X8"
+local UI = WC.UI
+local TEX = UI.TEX
+
+local CARD_W, CARD_H, CARD_GAP = 190, 290, 22
+-- The flip, per card: land face down, close, open face up, show the face.
+local LAND, CLOSE, OPEN, FACE = 0.26, 0.11, 0.11, 0.18
+local STAGGER = 0.13
+local INPUT_GRACE = 0.6     -- a key or click this soon after the screen opens was meant for something else
+local NEXT_OFFER_DELAY = 0.45
+
+local RARITY_SOUND = { [0] = "igQuestListOpen", [1] = "igQuestListComplete", [2] = "QUESTCOMPLETED", [3] = "LEVELUP" }
+local GLOW_ALPHA = { [0] = 0.30, [1] = 0.55, [2] = 0.75, [3] = 0.95 }
 
 local offer = { kind = nil, options = {}, skipGold = 0 }
 local incoming
-local picking = false
+local picking, pickedAt, pickedIndex = false, 0, nil
 local banishing = false
-local wanted = false    -- an offer is waiting to be shown (e.g. after combat)
+local wanted = false        -- an offer is waiting to be shown (after combat, or after the pick animation)
+local revealSoundPlayed = false
+
+-- ---------------------------------------------------------------------------
+-- The screen
+-- ---------------------------------------------------------------------------
 
 local frame = CreateFrame("Frame", "WildCardsOfferFrame", UIParent)
 frame:SetAllPoints(UIParent)
@@ -28,23 +41,54 @@ frame:Hide()
 
 frame.dim = frame:CreateTexture(nil, "BACKGROUND")
 frame.dim:SetAllPoints(frame)
-frame.dim:SetTexture(0, 0, 0, 0.6)
+frame.dim:SetTexture(0, 0, 0, 0.5)
 
-frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-frame.title:SetPoint("CENTER", frame, "CENTER", 0, 215)
+frame.vignette = frame:CreateTexture(nil, "BACKGROUND")
+frame.vignette:SetAllPoints(frame)
+frame.vignette:SetTexture(TEX .. "Vignette")
 
-frame.subtitle = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-frame.subtitle:SetPoint("TOP", frame.title, "BOTTOM", 0, -8)
+frame.banner = frame:CreateTexture(nil, "ARTWORK")
+frame.banner:SetTexture(TEX .. "TitleBanner")
+frame.banner:SetWidth(440)
+frame.banner:SetHeight(110)
+frame.banner:SetPoint("CENTER", frame, "CENTER", 0, 238)
 
-frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-frame.hint:SetPoint("CENTER", frame, "CENTER", 0, -205)
+frame.title = frame:CreateFontString(nil, "OVERLAY")
+UI.Font(frame.title, 30, true, "")
+frame.title:SetTextColor(1, 0.84, 0.40)
+frame.title:SetShadowOffset(2, -2)
+frame.title:SetShadowColor(0, 0, 0, 1)
+frame.title:SetPoint("CENTER", frame.banner, "CENTER", 0, 3)
+
+frame.subtitle = frame:CreateFontString(nil, "OVERLAY")
+UI.Font(frame.subtitle, 14, false)
+frame.subtitle:SetTextColor(0.92, 0.88, 0.78)
+frame.subtitle:SetShadowOffset(1, -1)
+frame.subtitle:SetPoint("TOP", frame.banner, "BOTTOM", 0, 10)
+
+frame.waiting = frame:CreateFontString(nil, "OVERLAY")
+UI.Font(frame.waiting, 12, false)
+frame.waiting:SetTextColor(0.55, 0.85, 1)
+frame.waiting:SetPoint("TOP", frame.subtitle, "BOTTOM", 0, -4)
+
+frame.hint = frame:CreateFontString(nil, "OVERLAY")
+UI.Font(frame.hint, 12, false)
+frame.hint:SetTextColor(0.75, 0.72, 0.65)
+frame.hint:SetPoint("CENTER", frame, "CENTER", 0, -CARD_H / 2 - 76)
 
 local function Money(copper)
     local gold, silver, rest = floor(copper / 10000), mod(floor(copper / 100), 100), mod(copper, 100)
     local text = ""
-    if gold > 0 then text = text .. gold .. "g " end
-    if silver > 0 or gold > 0 then text = text .. silver .. "s " end
-    return text .. rest .. "c"
+    if gold > 0 then text = text .. gold .. "|cffffd100g|r " end
+    if silver > 0 or gold > 0 then text = text .. silver .. "|cffc7c7cfs|r " end
+    return text .. rest .. "|cffeda55fc|r"
+end
+
+local function Ease(t) return 1 - (1 - t) * (1 - t) end
+local function EaseBack(t)
+    local c = 1.7
+    t = t - 1
+    return 1 + (c + 1) * t * t * t + c * t * t
 end
 
 -- ---------------------------------------------------------------------------
@@ -55,18 +99,12 @@ local cards = {}
 
 local function CardTooltip(card)
     local option = offer.options[card.index]
-    if not option then
+    if not option or not card.revealed then
         return
     end
     GameTooltip:SetOwner(card, "ANCHOR_RIGHT")
-    if option.kind == "a" then
-        -- The game's own spell tooltip when the client supports enchant links.
-        local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, "enchant:" .. option.spellId)
-        if not ok or GameTooltip:NumLines() == 0 then
-            GameTooltip:SetOwner(card, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(option.name, 1, 1, 1)
-            GameTooltip:AddLine(option.info, 0.8, 0.8, 0.8, 1)
-        end
+    if option.kind ~= "s" then
+        UI.SpellTooltip(card, option.spellId, option.name, option.info)
     else
         GameTooltip:AddLine(option.name, 1, 1, 1)
         GameTooltip:AddLine("Permanently raises " .. option.name .. " by " .. option.value .. "%.", 0.1, 1, 0.1, 1)
@@ -80,112 +118,202 @@ local function CardTooltip(card)
     GameTooltip:Show()
 end
 
-local function PaintCard(card)
+local function GlowColor(card)
     local option = offer.options[card.index]
-    local color = WC.RARITY[option and option.rarity or 0] or WC.RARITY[0]
-    if banishing and option and option.kind == "a" then
-        card:SetBackdropBorderColor(1, 0.2, 0.15)
-        card.band:SetVertexColor(1, 0.2, 0.15, 0.85)
-    elseif card.hover then
-        card:SetBackdropBorderColor(1, 0.82, 0)
-        card.band:SetVertexColor(color.r, color.g, color.b, 1)
-    else
-        card:SetBackdropBorderColor(color.r, color.g, color.b)
-        card.band:SetVertexColor(color.r, color.g, color.b, 0.75)
+    if banishing and option and option.kind ~= "s" then
+        return 1, 0.15, 0.1, 0.9
     end
+    local color = WC.RARITY[option and option.rarity or 0] or WC.RARITY[0]
+    local r, g, b = color.r, color.g, color.b
+    if option and option.rarity == 0 then
+        r, g, b = 0.95, 0.80, 0.45      -- commons glow a soft gold
+    end
+    local alpha = GLOW_ALPHA[option and option.rarity or 0] or 0.3
+    if card.hover then
+        alpha = min(1, alpha + 0.35)
+    end
+    return r, g, b, alpha
 end
 
 local function Choose(index)
     local option = offer.options[index]
-    if not option or picking or GetTime() - (frame.shownAt or 0) < INPUT_GRACE then
+    local card = cards[index]
+    if not option or picking or not card or not card.revealed or GetTime() - (frame.shownAt or 0) < INPUT_GRACE then
         return
     end
     if banishing then
-        if option.kind ~= "a" then
+        if option.kind == "s" then
             return
         end
         banishing = false
         picking = true
+        PlaySound("igQuestFailed")
         WC.Command("banish " .. index)
         return
     end
-    picking = true
-    PlaySound("igMainMenuOptionCheckBoxOn")
+    picking, pickedAt, pickedIndex = true, GetTime(), index
+    card.pickT = 0
+    PlaySound(option.rarity >= 3 and "LEVELUP" or "igMainMenuOptionCheckBoxOn")
     WC.Command("pick " .. index)
 end
 
 local function NewCard(index)
     local card = CreateFrame("Button", "WildCardsOfferCard" .. index, frame)
     card.index = index
-    card:SetWidth(CARD_WIDTH)
-    card:SetHeight(CARD_HEIGHT)
-    card:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
-    })
-    card:SetBackdropColor(0.07, 0.05, 0.04, 0.97)
+    card:SetWidth(CARD_W)
+    card:SetHeight(CARD_H)
 
-    card.band = card:CreateTexture(nil, "BORDER")
-    card.band:SetTexture(WHITE)
-    card.band:SetPoint("TOPLEFT", card, "TOPLEFT", 5, -5)
-    card.band:SetPoint("TOPRIGHT", card, "TOPRIGHT", -5, -5)
-    card.band:SetHeight(20)
+    -- Behind the card: rays (Legendary) and the rarity glow.
+    card.rays = card:CreateTexture(nil, "BACKGROUND")
+    card.rays:SetTexture(TEX .. "Rays")
+    card.rays:SetBlendMode("ADD")
+    card.rays:SetWidth(470)
+    card.rays:SetHeight(470)
+    card.rays:SetPoint("CENTER", card, "CENTER", 0, 0)
+    card.rays:Hide()
 
-    card.number = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    card.number:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -9)
+    card.glow = card:CreateTexture(nil, "BACKGROUND")
+    card.glow:SetTexture(TEX .. "CardGlow")
+    card.glow:SetBlendMode("ADD")
+    card.glow:SetWidth(270)
+    card.glow:SetHeight(540)
+    card.glow:SetPoint("CENTER", card, "CENTER", 0, -64)
+
+    card.back = card:CreateTexture(nil, "BORDER")
+    card.back:SetTexture(TEX .. "CardBack")
+    card.back:SetTexCoord(0, 1, 0, UI.CARD_V)
+    card.back:SetAllPoints(card)
+
+    card.front = card:CreateTexture(nil, "BORDER")
+    card.front:SetTexture(TEX .. "CardFront")
+    card.front:SetTexCoord(0, 1, 0, UI.CARD_V)
+    card.front:SetAllPoints(card)
+
+    card.tint = card:CreateTexture(nil, "ARTWORK")
+    card.tint:SetTexture(TEX .. "CardTint")
+    card.tint:SetTexCoord(0, 1, 0, UI.CARD_V)
+    card.tint:SetAllPoints(card)
+    card.tint:SetBlendMode("ADD")
+
+    card.shine = card:CreateTexture(nil, "OVERLAY")
+    card.shine:SetTexture(TEX .. "Shine")
+    card.shine:SetBlendMode("ADD")
+    card.shine:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -8)
+    card.shine:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -8, 8)
+    card.shine:Hide()
+
+    card.flash = card:CreateTexture(nil, "OVERLAY")
+    card.flash:SetTexture(TEX .. "CardFlash")
+    card.flash:SetTexCoord(0, 1, 0, UI.CARD_V)
+    card.flash:SetBlendMode("ADD")
+    card.flash:SetAllPoints(card)
+    card.flash:SetAlpha(0)
+
+    -- The face: everything printed on the card, hidden while it flips.
+    local face = CreateFrame("Frame", nil, card)
+    face:SetAllPoints(card)
+    card.face = face
+
+    card.ribbon = face:CreateTexture(nil, "ARTWORK")
+    card.ribbon:SetTexture(TEX .. "Ribbon")
+    card.ribbon:SetWidth(132)
+    card.ribbon:SetHeight(33)
+    card.ribbon:SetPoint("TOP", card, "TOP", 0, 5)
+    card.rarity = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.rarity, 10, false, "OUTLINE")
+    card.rarity:SetPoint("CENTER", card.ribbon, "CENTER", 0, 0)
+
+    card.badge = face:CreateTexture(nil, "ARTWORK")
+    card.badge:SetTexture(TEX .. "NumberBadge")
+    card.badge:SetWidth(30)
+    card.badge:SetHeight(30)
+    card.badge:SetPoint("TOPLEFT", card, "TOPLEFT", -6, 6)
+    card.number = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.number, 14, true)
+    card.number:SetTextColor(1, 0.86, 0.45)
+    card.number:SetPoint("CENTER", card.badge, "CENTER", 0, 0)
     card.number:SetText(index)
 
-    card.kind = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    card.kind:SetPoint("TOP", card, "TOP", 4, -9)
-
-    card.iconBorder = card:CreateTexture(nil, "ARTWORK")
-    card.iconBorder:SetTexture(WHITE)
-    card.iconBorder:SetVertexColor(0, 0, 0, 1)
-    card.iconBorder:SetWidth(60)
-    card.iconBorder:SetHeight(60)
-    card.iconBorder:SetPoint("TOP", card, "TOP", 0, -36)
-
-    card.icon = card:CreateTexture(nil, "OVERLAY")
-    card.icon:SetWidth(56)
-    card.icon:SetHeight(56)
-    card.icon:SetPoint("CENTER", card.iconBorder, "CENTER", 0, 0)
+    card.icon = face:CreateTexture(nil, "ARTWORK")
+    card.icon:SetWidth(58)
+    card.icon:SetHeight(58)
+    card.icon:SetPoint("TOP", card, "TOP", 0, -42)
     card.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    card.iconFrame = face:CreateTexture(nil, "OVERLAY")
+    card.iconFrame:SetTexture(TEX .. "IconFrame")
+    card.iconFrame:SetWidth(74)
+    card.iconFrame:SetHeight(74)
+    card.iconFrame:SetPoint("CENTER", card.icon, "CENTER", 0, 0)
 
-    card.name = card:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    card.name:SetPoint("TOP", card.iconBorder, "BOTTOM", 0, -10)
-    card.name:SetWidth(CARD_WIDTH - 20)
+    card.classIcon = face:CreateTexture(nil, "OVERLAY")
+    card.classIcon:SetWidth(14)
+    card.classIcon:SetHeight(14)
+    card.kind = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.kind, 10, false)
+    card.kind:SetPoint("TOP", card, "TOP", 7, -116)
+    card.classIcon:SetPoint("RIGHT", card.kind, "LEFT", -3, 0)
 
-    card.value = card:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-    card.value:SetPoint("TOP", card.name, "BOTTOM", 0, -10)
+    card.name = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.name, 15, false)
+    card.name:SetShadowOffset(1, -1)
+    card.name:SetWidth(CARD_W - 26)
+    card.name:SetPoint("TOP", card, "TOP", 0, -134)
 
-    card.line1 = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    card.line1:SetPoint("TOP", card.name, "BOTTOM", 0, -8)
-    card.line1:SetWidth(CARD_WIDTH - 20)
+    card.divider = face:CreateTexture(nil, "ARTWORK")
+    card.divider:SetTexture(TEX .. "Divider")
+    card.divider:SetWidth(150)
+    card.divider:SetHeight(10)
+    card.divider:SetPoint("TOP", card, "TOP", 0, -172)
 
-    card.line2 = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    card.line2:SetPoint("TOP", card.line1, "BOTTOM", 0, -6)
-    card.line2:SetWidth(CARD_WIDTH - 20)
+    card.value = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.value, 28, true)
+    card.value:SetShadowOffset(1, -1)
+    card.value:SetPoint("TOP", card, "TOP", 0, -184)
 
-    card.curse = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    card.curse:SetPoint("BOTTOM", card, "BOTTOM", 0, 34)
-    card.curse:SetWidth(CARD_WIDTH - 20)
-    card.curse:SetTextColor(1, 0.25, 0.2)
+    card.line1 = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.line1, 12, false)
+    card.line1:SetWidth(CARD_W - 28)
+    card.line1:SetPoint("TOP", card, "TOP", 0, -183)
 
-    card.rarity = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    card.rarity:SetPoint("BOTTOM", card, "BOTTOM", 0, 12)
+    card.line2 = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.line2, 11, false)
+    card.line2:SetTextColor(0.80, 0.76, 0.68)
+    card.line2:SetWidth(CARD_W - 28)
+    card.line2:SetPoint("TOP", card.line1, "BOTTOM", 0, -4)
+
+    -- What the spell does, as its tooltip says it.
+    card.desc = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.desc, 10, false)
+    card.desc:SetTextColor(1, 0.86, 0.45)
+    card.desc:SetWidth(CARD_W - 30)
+    card.desc:SetHeight(52)
+    card.desc:SetJustifyV("TOP")
+    card.desc:SetPoint("TOP", card.line2, "BOTTOM", 0, -7)
+
+    card.skull = face:CreateTexture(nil, "OVERLAY")
+    card.skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+    card.skull:SetWidth(16)
+    card.skull:SetHeight(16)
+    card.curse = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.curse, 12, false)
+    card.curse:SetTextColor(1, 0.3, 0.25)
+    card.curse:SetPoint("BOTTOM", card, "BOTTOM", 8, 40)
+    card.skull:SetPoint("RIGHT", card.curse, "LEFT", -4, 0)
+
+    card.footer = face:CreateFontString(nil, "OVERLAY")
+    UI.Font(card.footer, 10, false)
+    card.footer:SetTextColor(0.55, 0.52, 0.46)
+    card.footer:SetPoint("BOTTOM", card, "BOTTOM", 0, 18)
 
     card:RegisterForClicks("LeftButtonUp")
     card:SetScript("OnClick", function() Choose(this.index) end)
     card:SetScript("OnEnter", function()
         this.hover = true
-        PaintCard(this)
+        if this.revealed then PlaySound("igMainMenuOptionCheckBoxOff") end
         CardTooltip(this)
     end)
     card:SetScript("OnLeave", function()
         this.hover = false
-        PaintCard(this)
         GameTooltip:Hide()
     end)
     cards[index] = card
@@ -196,74 +324,97 @@ local function FillCard(card, option)
     local color = WC.RARITY[option.rarity] or WC.RARITY[0]
     card.name:SetText(option.name)
     card.name:SetTextColor(color.r, color.g, color.b)
-    card.rarity:SetText("|cff" .. color.hex .. color.name .. "|r")
+    if option.rarity == 0 then card.name:SetTextColor(1, 0.95, 0.85) end
+    card.rarity:SetText(strupper(color.name))
+    card.ribbon:SetVertexColor(color.r * 0.55 + 0.1, color.g * 0.55 + 0.1, color.b * 0.55 + 0.1)
+    if option.rarity == 0 then card.ribbon:SetVertexColor(0.45, 0.38, 0.28) end
+    card.tint:SetVertexColor(color.r, color.g, color.b)
+    card.tint:SetAlpha(option.rarity == 0 and 0.10 or 0.28)
     card.value:SetText("")
     card.line1:SetText("")
     card.line2:SetText("")
     card.curse:SetText("")
+    card.skull:Hide()
+    card.footer:SetText("Click or press " .. card.index)
 
-    if option.kind == "a" then
+    if option.kind == "a" or option.kind == "t" then
         card.icon:SetTexture(WC.SpellIcon(option.iconId))
         local class = WC.CLASS[option.classId]
-        local owner = class and ("|cff" .. class.hex .. class.name .. "|r") or "Wild"
+        UI.ClassIcon(card.classIcon, option.classId)
+        local owner = class and ("|cff" .. class.hex .. class.name .. "|r") or "|cffffd100Wild|r"
+        local what = option.talent and "|cffc080ffTALENT|r  " or ""
+        local of = (option.talent and option.maxRank > 0) and ("/" .. option.maxRank) or ""
         if option.rankFrom > 0 then
-            card.kind:SetText("|cff20ff20RANK UP|r")
-            card.line1:SetText("Rank " .. option.rankFrom .. "  >  |cff20ff20Rank " .. option.rankTo .. "|r")
+            card.kind:SetText(what .. "|cff40ff40RANK UP|r  " .. owner)
+            card.line1:SetText("|cffaaaaaaRank " .. option.rankFrom .. of .. "|r  >  |cff40ff40Rank " .. option.rankTo .. of .. "|r")
         else
-            card.kind:SetText("|cff20ff20NEW|r  " .. owner)
-            card.line1:SetText("Rank " .. option.rankTo)
+            card.kind:SetText(what .. "|cff40ff40NEW|r  " .. owner)
+            card.line1:SetText("|cffffffffRank " .. option.rankTo .. of .. "|r")
         end
         card.line2:SetText(option.info)
+        card.descSpell = option.spellId
+        card.desc:SetText(UI.Shorten(UI.SpellDescription(option.spellId), 118) or "")
     else
+        card.descSpell = nil
+        card.desc:SetText("")
         card.icon:SetTexture(WC.STAT_ICON[option.statId] or WC.UNKNOWN_ICON)
-        card.kind:SetText(option.curseName ~= "" and "|cffff4040CURSED|r" or "|cffffd100STAT CARD|r")
-        card.value:SetText("|cff20ff20+" .. option.value .. "%|r")
+        card.classIcon:Hide()
+        card.kind:SetText(option.curseName ~= "" and "|cffff4040CURSED STAT CARD|r" or "|cffffd100STAT CARD|r")
+        card.value:SetText("|cff40ff40+" .. option.value .. "%|r")
+        local now = WC.statTotals[option.statId] or 0
+        local after = now + (tonumber(option.value) or 0)
+        card.line1:SetText("")
+        card.line2:SetPoint("TOP", card.value, "BOTTOM", 0, -6)
+        card.line2:SetText(option.name .. "  |cffaaaaaa" .. WC.Num(now) .. "%|r > |cff40ff40" .. WC.Num(after) .. "%|r")
         if option.curseName ~= "" then
             card.curse:SetText(option.curseValue .. "% " .. option.curseName)
+            card.skull:Show()
         end
     end
-    PaintCard(card)
+    if option.kind ~= "s" then
+        card.line2:SetPoint("TOP", card.line1, "BOTTOM", 0, -4)
+    end
 end
 
 -- ---------------------------------------------------------------------------
 -- Buttons
 -- ---------------------------------------------------------------------------
 
-local function Button(name, label, x, onClick)
-    local button = CreateFrame("Button", "WildCardsOffer" .. name, frame, "UIPanelButtonTemplate")
-    button:SetWidth(130)
-    button:SetHeight(26)
-    button:SetPoint("CENTER", frame, "CENTER", x, -175)
-    button:SetText(label)
-    button:SetScript("OnClick", onClick)
-    return button
-end
-
 local function Close()
     frame:Hide()
 end
 
-frame.reroll = Button("Reroll", "Reroll", -210, function()
+local function Button(label, x, tooltip, onClick)
+    local button = UI.Button(frame, label, 150, onClick, 26)
+    button:SetPoint("CENTER", frame, "CENTER", x, -CARD_H / 2 - 44)
+    button:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(this, "ANCHOR_TOP")
+        GameTooltip:AddLine(tooltip, 1, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return button
+end
+
+frame.reroll = Button("Reroll", -240, "Deal a new set of cards.", function()
     if picking then return end
     banishing = false
     picking = true
     WC.Command("reroll")
 end)
-frame.banish = Button("Banish", "Banish", -70, function()
+frame.banish = Button("Banish", -80, "Remove a card from your pool for good: it is never dealt again.", function()
     if picking then return end
     banishing = not banishing
-    for index = 1, getn(offer.options) do
-        PaintCard(cards[index])
-    end
+    PlaySound(banishing and "igQuestLogOpen" or "igQuestLogClose")
     WC.UpdateOfferButtons()
 end)
-frame.skip = Button("Skip", "Skip", 70, function()
+frame.skip = Button("Skip", 80, "Take gold instead of a card.", function()
     if picking then return end
     banishing = false
     picking = true
     WC.Command("skip")
 end)
-frame.later = Button("Later", "Later", 210, function()
+frame.later = Button("Later", 240, "Close this and keep the pick waiting (the card button above your portrait opens it again).", function()
     banishing = false
     wanted = false
     Close()
@@ -274,33 +425,47 @@ function WC.UpdateOfferButtons()
     frame.reroll:SetText("Reroll (" .. s.rerolls .. ")")
     if s.rerolls > 0 then frame.reroll:Enable() else frame.reroll:Disable() end
     frame.banish:SetText(banishing and "Cancel" or ("Banish (" .. s.banishes .. ")"))
-    if offer.kind == "a" and (s.banishes > 0 or banishing) then frame.banish:Enable() else frame.banish:Disable() end
-    frame.skip:SetText("Skip (+" .. Money(offer.skipGold) .. ")")
-    local waiting = s.abilityPicks + s.statPicks
+    if offer.kind ~= "s" and (s.banishes > 0 or banishing) then frame.banish:Enable() else frame.banish:Disable() end
+    frame.skip:SetText("Skip  " .. Money(offer.skipGold))
+    local waiting = s.abilityPicks + s.statPicks - 1
+    frame.waiting:SetText(waiting > 0 and (waiting .. " more " .. (waiting == 1 and "pick" or "picks") .. " waiting after this") or "")
     if banishing then
         frame.hint:SetText("|cffff6060Click a card to banish it from your pool for good.|r")
     else
-        frame.hint:SetText("Press 1-" .. getn(offer.options) .. " or click a card.  " .. (waiting > 1 and (waiting .. " picks waiting.") or ""))
+        frame.hint:SetText("Press 1-" .. getn(offer.options) .. " or click a card")
     end
 end
 
 -- ---------------------------------------------------------------------------
--- Showing
+-- Showing and animating
 -- ---------------------------------------------------------------------------
 
 local function Layout()
     local count = getn(offer.options)
-    local total = count * CARD_WIDTH + (count - 1) * CARD_GAP
+    local total = count * CARD_W + (count - 1) * CARD_GAP
     for index = 1, max(count, getn(cards)) do
         local card = cards[index] or (offer.options[index] and NewCard(index))
         if card then
-            if offer.options[index] then
-                card.x = -total / 2 + CARD_WIDTH / 2 + (index - 1) * (CARD_WIDTH + CARD_GAP)
-                card.flip = -(index - 1) * FLIP_STAGGER
-                card.hover = false
-                FillCard(card, offer.options[index])
+            local option = offer.options[index]
+            if option then
+                card.x = -total / 2 + CARD_W / 2 + (index - 1) * (CARD_W + CARD_GAP)
+                card.t = -(index - 1) * STAGGER
+                card.hover, card.revealed, card.lift, card.pickT = false, false, 0, nil
+                card.shineT, card.shineWait = nil, 0.6 + index * 0.35
+                card.spin = 0
+                FillCard(card, option)
+                card.back:Show()
+                card.front:Hide()
+                card.tint:Hide()
+                card.face:Hide()
+                card.glow:SetAlpha(0)
+                card.flash:SetAlpha(0)
+                card.shine:Hide()
+                card.rays:Hide()
+                card:SetWidth(CARD_W)
                 card:SetAlpha(0)
                 card:Show()
+                if option.kind ~= "s" then WC.MarkSeen(option.cardId) end
             else
                 card:Hide()
             end
@@ -316,41 +481,181 @@ local function Show()
         wanted = true   -- shown when the fight ends
         return
     end
+    if picking and GetTime() - pickedAt < NEXT_OFFER_DELAY then
+        wanted = true   -- let the pick animation finish first
+        return
+    end
     wanted = false
+    picking, pickedIndex = false, nil
+    banishing = false
+    revealSoundPlayed = false
     if offer.kind == "a" then
-        frame.title:SetText("Level Up!")
+        frame.title:SetText("Level " .. UnitLevel("player"))
         frame.subtitle:SetText("Choose an ability card")
+    elseif offer.kind == "t" then
+        frame.title:SetText("Talent")
+        frame.subtitle:SetText("Choose a talent from any class's trees")
+    elseif offer.kind == "u" then
+        frame.title:SetText("Ultimate!")
+        frame.subtitle:SetText("Level " .. UnitLevel("player") .. ": choose one of the most powerful cards")
     else
         frame.title:SetText("Stat Card")
-        frame.subtitle:SetText("Choose a permanent stat upgrade")
+        frame.subtitle:SetText("Choose a permanent upgrade")
     end
     Layout()
     WC.UpdateOfferButtons()
-    local best = 0
-    for _, option in ipairs(offer.options) do
-        best = max(best, option.rarity)
-    end
-    PlaySound(best >= 2 and "igQuestListComplete" or "igQuestListOpen")
     if not frame:IsShown() then
         frame.shownAt = GetTime()
+        PlaySound("igSpellBookOpen")
+    else
+        frame.shownAt = GetTime() - INPUT_GRACE + 0.25
     end
     frame:Show()
 end
 
--- The flip: each card fades and grows into place, one after another.
-frame:SetScript("OnUpdate", function()
-    for index = 1, getn(offer.options) do
-        local card = cards[index]
-        if card and card.flip and card.flip < FLIP_TIME then
-            card.flip = card.flip + arg1
-            local t = max(0, min(1, card.flip / FLIP_TIME))
-            local ease = 1 - (1 - t) * (1 - t)
-            local scale = 0.6 + 0.4 * ease
-            card:SetScale(scale)
-            card:SetAlpha(ease)
-            card:ClearAllPoints()
-            card:SetPoint("CENTER", frame, "CENTER", card.x / scale, (20 - 30 * (1 - ease)) / scale)
+local function Place(card, scale, yOffset)
+    card:SetScale(scale)
+    card:ClearAllPoints()
+    card:SetPoint("CENTER", frame, "CENTER", card.x / scale, (14 + yOffset) / scale)
+end
+
+local function Reveal(card, option)
+    card.revealed = true
+    card.back:Hide()
+    card.front:Show()
+    card.tint:Show()
+    if option.rarity >= 3 then card.rays:Show() end
+    if option.rarity >= 1 then card.flash:SetAlpha(0.7) end
+end
+
+local function AnimateCard(card, option, elapsed)
+    card.t = card.t + elapsed
+    local t = card.t
+    if t < 0 then
+        card:SetAlpha(0)
+        return
+    end
+    local r, g, b, glowAlpha = GlowColor(card)
+    card.glow:SetVertexColor(r, g, b)
+
+    if t < LAND then
+        local e = EaseBack(t / LAND)
+        card:SetAlpha(min(1, t / (LAND * 0.6)))
+        Place(card, 0.82 + 0.18 * e, 46 * (1 - e))
+        card.glow:SetAlpha(0)
+        return
+    end
+    local tFlip = t - LAND
+    if tFlip < CLOSE then
+        card:SetAlpha(1)
+        Place(card, 1, 0)
+        card:SetWidth(max(2, CARD_W * math.cos(tFlip / CLOSE * math.pi / 2)))
+        return
+    end
+    if not card.revealed then
+        Reveal(card, option)
+        PlaySoundFile("Sound\\Interface\\iAbilitiesTurnPageA.wav")
+    end
+    tFlip = tFlip - CLOSE
+    if tFlip < OPEN then
+        card:SetWidth(max(2, CARD_W * math.sin(tFlip / OPEN * math.pi / 2)))
+        card.glow:SetAlpha(glowAlpha * tFlip / OPEN)
+        return
+    end
+    card:SetWidth(CARD_W)
+    tFlip = tFlip - OPEN
+    if tFlip < FACE then
+        card.face:Show()
+        card.face:SetAlpha(tFlip / FACE)
+    else
+        card.face:SetAlpha(1)
+        card.face:Show()
+    end
+
+    -- The description, once the client has it.
+    if card.descSpell and card.desc:GetText() == "" then
+        card.descWait = (card.descWait or 0) - elapsed
+        if card.descWait <= 0 then
+            card.descWait = 0.3
+            card.desc:SetText(UI.Shorten(UI.SpellDescription(card.descSpell), 118) or "")
         end
+    end
+
+    -- Idle: hover lift, glow pulse, flash fade, shine and rays.
+    local liftTo = card.hover and 12 or 0
+    card.lift = card.lift + (liftTo - card.lift) * min(1, elapsed * 14)
+    local pulse = option.rarity >= 2 and (0.85 + 0.15 * math.sin(GetTime() * 3 + card.index)) or 1
+    card.glow:SetAlpha(glowAlpha * pulse)
+
+    if card.pickT then
+        card.pickT = card.pickT + elapsed
+        local p = min(1, card.pickT / 0.35)
+        card.flash:SetAlpha(1 - p)
+        Place(card, 1 + 0.06 * Ease(p), card.lift + 8 * p)
+    else
+        card.flash:SetAlpha(max(0, card.flash:GetAlpha() - elapsed * 2.5))
+        local dim = pickedIndex and pickedIndex ~= card.index
+        if dim then
+            card:SetAlpha(max(0.25, card:GetAlpha() - elapsed * 4))
+            Place(card, 1, card.lift - 10)
+        else
+            Place(card, 1, card.lift)
+        end
+    end
+
+    if option.rarity >= 1 then
+        if card.shineT then
+            card.shineT = card.shineT + elapsed
+            local p = card.shineT / 0.7
+            if p >= 1 then
+                card.shineT = nil
+                card.shine:Hide()
+                card.shineWait = option.rarity >= 2 and 2.2 or 4
+            else
+                local u = 0.5 * (1 - p)
+                card.shine:SetTexCoord(u, u + 0.5, 0.12, 0.88)
+                card.shine:SetAlpha(0.55 * math.sin(p * math.pi))
+                card.shine:Show()
+            end
+        else
+            card.shineWait = card.shineWait - elapsed
+            if card.shineWait <= 0 then card.shineT = 0 end
+        end
+    end
+
+    if option.rarity >= 3 then
+        card.spin = card.spin + elapsed * 0.25
+        local c, s = math.cos(card.spin), math.sin(card.spin)
+        -- Rotate the ray sheet about its centre (the 8-number SetTexCoord).
+        local function corner(x, y) return 0.5 + (x * c - y * s), 0.5 + (x * s + y * c) end
+        local ulx, uly = corner(-0.5, -0.5)
+        local llx, lly = corner(-0.5, 0.5)
+        local urx, ury = corner(0.5, -0.5)
+        local lrx, lry = corner(0.5, 0.5)
+        card.rays:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+        local rc = WC.RARITY[3]
+        card.rays:SetVertexColor(rc.r, rc.g, rc.b)
+        card.rays:SetAlpha(0.55 + 0.2 * math.sin(GetTime() * 2))
+    end
+end
+
+frame:SetScript("OnUpdate", function()
+    local elapsed = arg1
+    local allRevealed, best = true, 0
+    for index = 1, getn(offer.options) do
+        local card, option = cards[index], offer.options[index]
+        if card and option then
+            AnimateCard(card, option, elapsed)
+            if not card.revealed then allRevealed = false end
+            best = max(best, option.rarity)
+        end
+    end
+    if allRevealed and not revealSoundPlayed and getn(offer.options) > 0 then
+        revealSoundPlayed = true
+        PlaySound(RARITY_SOUND[best] or "igQuestListOpen")
+    end
+    if wanted and picking and GetTime() - pickedAt >= NEXT_OFFER_DELAY then
+        Show()
     end
 end)
 
@@ -359,7 +664,6 @@ frame:SetScript("OnKeyDown", function()
     if key == "ESCAPE" then
         if banishing then
             banishing = false
-            for index = 1, getn(offer.options) do PaintCard(cards[index]) end
             WC.UpdateOfferButtons()
         else
             wanted = false
@@ -399,7 +703,7 @@ WC.On("opt", function(f)
     end
     local index = tonumber(f[2]) or 0
     local option = { kind = f[3] }
-    if f[3] == "a" then
+    if f[3] == "a" or f[3] == "t" then
         option.cardId = tonumber(f[4]) or 0
         option.spellId = tonumber(f[5]) or 0
         option.rankFrom = tonumber(f[6]) or 0
@@ -411,6 +715,8 @@ WC.On("opt", function(f)
         local powerType = tonumber(f[12]) or 0
         local cost = tonumber(f[13]) or 0
         option.name = f[14] or "?"
+        option.maxRank = tonumber(f[15]) or 0
+        option.talent = f[3] == "t"
         if powerType == 1 then cost = floor(cost / 10) end
         option.info = school .. (cost > 0 and ("  -  " .. cost .. " " .. (WC.POWER[powerType] or "")) or "")
     else
@@ -431,21 +737,32 @@ WC.On("offerend", function()
     end
     offer = incoming
     incoming = nil
-    picking = false
-    banishing = false
     Show()
 end)
 
 WC.On("closed", function()
     offer = { kind = nil, options = {}, skipGold = 0 }
-    picking = false
+    picking, pickedIndex = false, nil
     banishing = false
     wanted = false
-    Close()
+    -- Let the chosen card's flash play before the screen goes.
+    if frame:IsShown() and GetTime() - pickedAt < NEXT_OFFER_DELAY then
+        frame.closeAt = pickedAt + NEXT_OFFER_DELAY
+    else
+        Close()
+    end
+end)
+
+local closer = CreateFrame("Frame")
+closer:SetScript("OnUpdate", function()
+    if frame.closeAt and GetTime() >= frame.closeAt then
+        frame.closeAt = nil
+        if getn(offer.options) == 0 then Close() end
+    end
 end)
 
 WC.On("err", function()
-    picking = false
+    picking, pickedIndex = false, nil
     if frame:IsShown() then
         WC.UpdateOfferButtons()
     end
