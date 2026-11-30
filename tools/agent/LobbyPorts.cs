@@ -1,5 +1,7 @@
 using System;
 using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Mono.Nat;
@@ -62,6 +64,26 @@ namespace WildCards.Agent
             {
                 NatUtility.DeviceFound -= OnFound;
                 NatUtility.StopDiscovery();
+            }
+        }
+
+        // When the router won't say (UPnP off), ask an online service for this
+        // home's public address, so a port forwarded by hand still gets an
+        // Internet code. One small HTTPS request, only while starting to host.
+        public static async Task<IPAddress> LookUpPublicAddressAsync()
+        {
+            if (Environment.GetEnvironmentVariable("WC_SKIP_IP_LOOKUP") == "1")
+                return null;
+            try
+            {
+                using HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("WildCardsOfAzeroth");
+                string text = (await http.GetStringAsync("https://api.ipify.org")).Trim();
+                return IPAddress.TryParse(text, out IPAddress address) && address.AddressFamily == AddressFamily.InterNetwork ? address : null;
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

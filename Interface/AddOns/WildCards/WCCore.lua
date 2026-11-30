@@ -54,7 +54,7 @@ WC = {
     },
     UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark",
     -- Picks waiting, rerolls and banishes, as the server last reported them.
-    state = { abilityPicks = 0, statPicks = 0, rerolls = 0, banishes = 0, offerKind = 0, bank = 0, bankMax = 0 },
+    state = { abilityPicks = 0, statPicks = 0, rerolls = 0, banishes = 0, offerKind = 0, bank = 0, bankMax = 0, otherPicks = 0 },
 }
 
 function WC.Split(text, separator)
@@ -125,12 +125,17 @@ listener:SetScript("OnEvent", function()
     elseif event == "VARIABLES_LOADED" then
         if not WildCardsDB then WildCardsDB = {} end
         if not WildCardsCharDB then WildCardsCharDB = {} end
+        -- Quest text appears at once, so Accept and Complete work without
+        -- waiting for it to type itself out (the game's "Instant Quest Text"
+        -- option; set again here because the saved settings load over it).
+        QUEST_FADING_DISABLE = "1"
         if WC.OnVariablesLoaded then
             for _, callback in ipairs(WC.OnVariablesLoaded) do
                 callback()
             end
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
+        QUEST_FADING_DISABLE = "1"
         -- Ask for everything once the world is up (also after /reload).
         this.syncIn = 1
     end
@@ -159,6 +164,7 @@ WC.On("state", function(f)
     s.offerKind = tonumber(f[6]) or 0
     s.bank = tonumber(f[7]) or 0
     s.bankMax = tonumber(f[8]) or 0
+    s.otherPicks = tonumber(f[9]) or 0      -- talent, ultimate, team and pack offers waiting
     if WC.OnStateChanged then
         WC.OnStateChanged()
     end

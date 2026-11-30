@@ -99,9 +99,10 @@ namespace WildCards.Agent
 
                     m_notes.Clear();
                     bool routerOpen = await m_ports.OpenAsync(m_options.GatePort);
-                    if (!routerOpen)
-                        m_notes.Add(m_ports.Problem + $" Friends outside your home need TCP port {m_options.GatePort} forwarded to this PC, or a VPN like Tailscale or ZeroTier.");
-                    BuildCodes(routerOpen);
+                    // The router's own answer, or (UPnP off, or it wouldn't say) an online lookup,
+                    // so a port forwarded by hand still gets an Internet code.
+                    IPAddress publicAddress = m_ports.PublicAddress ?? await LobbyPorts.LookUpPublicAddressAsync();
+                    BuildCodes(routerOpen, publicAddress);
                 }
                 return Describe();
             }
@@ -131,20 +132,11 @@ namespace WildCards.Agent
             }
         }
 
-        void BuildCodes(bool routerOpen)
+        void BuildCodes(bool routerOpen, IPAddress publicAddress)
         {
             m_codes.Clear();
             byte[] fingerprint = SHA256.HashData(HostIdBytes).Take(3).ToArray();
             int port = m_options.GatePort;
-
-            IPAddress publicAddress = m_ports.PublicAddress;
-            if (routerOpen && publicAddress != null)
-            {
-                if (IsPublic(publicAddress))
-                    m_codes.Add(("internet", LobbyCode.Encode(publicAddress, port, fingerprint), $"{publicAddress}:{port}"));
-                else
-                    m_notes.Add($"Your router's address ({publicAddress}) isn't a public one: your internet provider shares it (CGNAT), so friends outside your home can't reach you directly. Use Tailscale or ZeroTier and share the VPN code.");
-            }
 
             foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
             {
@@ -167,6 +159,20 @@ namespace WildCards.Agent
                         m_codes.Add(("lan", LobbyCode.Encode(address, port, fingerprint), $"{address}:{port}"));
                 }
             }
+
+            // Friends outside the home: the public address, first in the list.
+            string thisPc = m_codes.Where(c => c.Kind == "lan").Select(c => c.Address.Split(':')[0]).FirstOrDefault() ?? "this PC";
+            if (publicAddress != null && IsPublic(publicAddress))
+            {
+                m_codes.Insert(0, ("internet", LobbyCode.Encode(publicAddress, port, fingerprint), $"{publicAddress}:{port}"));
+                if (!routerOpen)
+                    m_notes.Add($"Your router didn't open port {port} by itself (UPnP is off). Forward TCP port {port} to {thisPc} in your router's settings, and friends can join with the Internet code.");
+            }
+            else if (publicAddress != null)
+                m_notes.Add($"Your router's address ({publicAddress}) isn't a public one: your internet provider shares it (CGNAT), so friends outside your home can't reach you directly. Use Tailscale or ZeroTier and share the VPN code.");
+            else if (!routerOpen)
+                m_notes.Add(m_ports.Problem + $" Friends outside your home need TCP port {port} forwarded to this PC, or a VPN like Tailscale or ZeroTier.");
+
             if (m_codes.Count == 0)
                 m_notes.Add("No network address was found for friends to join.");
         }

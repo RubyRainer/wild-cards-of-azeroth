@@ -438,7 +438,7 @@ function WC.UpdateOfferButtons()
     frame.banish:SetText(banishing and "Cancel" or ("Banish (" .. s.banishes .. ")"))
     if offer.kind ~= "s" and (s.banishes > 0 or banishing) then frame.banish:Enable() else frame.banish:Disable() end
     frame.skip:SetText("Skip  " .. Money(offer.skipGold))
-    local waiting = s.abilityPicks + s.statPicks - 1
+    local waiting = s.abilityPicks + s.statPicks + (s.otherPicks or 0) - 1
     frame.waiting:SetText(waiting > 0 and (waiting .. " more " .. (waiting == 1 and "pick" or "picks") .. " waiting after this") or "")
     if banishing then
         frame.hint:SetText("|cffff6060Click a card to banish it from your pool for good.|r")
@@ -509,6 +509,13 @@ local function Show()
     elseif offer.kind == "u" then
         frame.title:SetText("Ultimate!")
         frame.subtitle:SetText("Level " .. UnitLevel("player") .. ": choose one of the most powerful cards")
+    elseif offer.kind == "m" then
+        frame.title:SetText("Team Card")
+        frame.subtitle:SetText("A party member levelled up: choose a card")
+    elseif offer.kind == "c" or offer.kind == "r" or offer.kind == "e" then
+        local tier = ({ c = "Common", r = "|cff4080ffRare|r", e = "|cffa335eeEpic|r" })[offer.kind]
+        frame.title:SetText("Sealed Card Pack")
+        frame.subtitle:SetText(tier .. " pack: choose a card")
     else
         frame.title:SetText("Stat Card")
         frame.subtitle:SetText("Choose a permanent upgrade")

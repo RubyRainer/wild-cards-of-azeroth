@@ -1,0 +1,7 @@
+entry	base	name	health	damage	armor	comment
+990501	1764	Spirit Wolf	0.6	0.9	1	Spirit Wolves (60211): two, 30 sec
+990502	2592	Stone Guardian	2.5	0.7	2	Stone Guardian (60212): a tank, 60 sec
+990503	1554	Vampire Bat	0.35	0.45	1	Bat Swarm (60213): three, 20 sec
+990504	2760	Fire Elemental	0.9	1.4	1	Fire Elemental (60214): 60 sec
+990505	48	Bone Guard	0.8	0.8	1.2	Bone Guards (60215): two, 30 sec
+990506	2673	Wild Decoy	1.5	0	1	Wild Decoy (60223): draws attacks, 15 sec

@@ -75,6 +75,9 @@ button:SetScript("OnEnter", function()
     GameTooltip:SetOwner(this, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Wild Cards", 1, 0.82, 0)
     GameTooltip:AddLine(s.abilityPicks .. " ability and " .. s.statPicks .. " stat picks waiting", 1, 1, 1)
+    if (s.otherPicks or 0) > 0 then
+        GameTooltip:AddLine(s.otherPicks .. " more: talent, team or pack cards", 0.8, 0.8, 0.8)
+    end
     GameTooltip:AddLine("Rerolls " .. s.rerolls .. "   Banishes " .. s.banishes, 0.8, 0.8, 0.8)
     if s.bankMax > 0 then
         GameTooltip:AddLine("Bonus pick: " .. s.bank .. " / " .. s.bankMax .. " XP", 0.6, 0.8, 1)
@@ -92,7 +95,7 @@ end)
 
 local function UpdateButton()
     local s = WC.state
-    local waiting = s.abilityPicks + s.statPicks
+    local waiting = s.abilityPicks + s.statPicks + (s.otherPicks or 0)
     button.waiting = waiting > 0
     button.count:SetText(waiting > 0 and waiting or "")
     if waiting > 0 then
@@ -106,10 +109,54 @@ local function UpdateButton()
     end
 end
 
+-- ---------------------------------------------------------------------------
+-- At the level cap, the experience bar fills towards a bonus card pick.
+-- ---------------------------------------------------------------------------
+
+local bonusBar = CreateFrame("StatusBar", "WildCardsBonusBar", MainMenuBar)
+bonusBar:SetPoint("TOPLEFT", MainMenuExpBar, "TOPLEFT", 0, 0)
+bonusBar:SetPoint("BOTTOMRIGHT", MainMenuExpBar, "BOTTOMRIGHT", 0, 0)
+bonusBar:SetFrameLevel(MainMenuExpBar:GetFrameLevel() + 2)
+bonusBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+bonusBar:SetStatusBarColor(0.95, 0.72, 0.2)
+bonusBar.bg = bonusBar:CreateTexture(nil, "BACKGROUND")
+bonusBar.bg:SetAllPoints(bonusBar)
+bonusBar.bg:SetTexture(0.08, 0.05, 0.02, 0.85)
+bonusBar.text = bonusBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+bonusBar.text:SetPoint("CENTER", bonusBar, "CENTER", 0, 1)
+bonusBar.text:Hide()
+bonusBar:EnableMouse(true)
+bonusBar:SetScript("OnEnter", function()
+    local s = WC.state
+    this.text:SetText("Bonus card pick: " .. s.bank .. " / " .. s.bankMax)
+    this.text:Show()
+    GameTooltip:SetOwner(this, "ANCHOR_TOP")
+    GameTooltip:AddLine("Bonus card pick", 1, 0.82, 0)
+    GameTooltip:AddLine("At the level cap your experience fills this bar. Every full bar deals a bonus card: abilities and stats in turn.", 1, 1, 1, 1)
+    GameTooltip:Show()
+end)
+bonusBar:SetScript("OnLeave", function()
+    this.text:Hide()
+    GameTooltip:Hide()
+end)
+bonusBar:Hide()
+
+local function UpdateBonusBar()
+    local s = WC.state
+    if s.bankMax and s.bankMax > 0 then
+        bonusBar:SetMinMaxValues(0, s.bankMax)
+        bonusBar:SetValue(s.bank)
+        bonusBar:Show()
+    else
+        bonusBar:Hide()
+    end
+end
+
 local previousStateChanged = WC.OnStateChanged
 WC.OnStateChanged = function()
     if previousStateChanged then previousStateChanged() end
     UpdateButton()
+    UpdateBonusBar()
 end
 
 -- ---------------------------------------------------------------------------

@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.3.0
+
+### Monster affixes
+- About 1 in 8 monsters out in the world has an affix, and from level 30 some have two: **Molten** (burns attackers), **Vampiric** (heals from its hits), **Swift** (faster runs and attacks), **Shielded** (a shield when the fight starts and again at half health), **Frenzied** (a frenzy below 30% health) and **Armored** (less damage, more armor).
+- The affixes show in colour above the target's name, and as buffs with tooltips.
+- Affixed monsters give 50% more experience (75% with two) and drop Wild Card Packs more often.
+- The host sets how often in the GM menu's World tab, and can give a monster an affix with `.wc affix`.
+
+### Card quests
+- **Card Couriers** in every starting area and in ten zone hubs, from Sentinel Hill to Marshal's Refuge, each with a chain of three quests: hunt two kinds of monster, gather the Torn Wild Cards they drop, then take the mended deck to a **Card Master** in any capital for a card pick.
+- **Bounty boards** beside the hub couriers hold repeatable bounties. Every third bounty you turn in gives a card pick.
+- **Zone finales**: finishing a zone's big story (The Defias Brotherhood, Arugal Must Die, In Dreams and about 30 more) also gives a card pick.
+
+### Sealed Card Packs
+- A **Card Vendor** stands beside every Card Reader and sells Common, Rare and Epic Sealed Card Packs, priced for your level.
+- Opening a pack deals four ability cards, at least one of the pack's rarity.
+- Packs can be traded and mailed to friends.
+
+### Playing together
+- **Team cards**: when someone in your group levels up, everyone else gets a team card, a pick of three Common or Rare cards.
+- Groups get 10% more kill experience for each extra member.
+- Both are host options in the World tab.
+- Hosting without UPnP: when your router won't open the port by itself, the lobby still gives you an Internet code. Forward TCP port 3725 to your PC in your router's settings and friends can join with it.
+
+### More Wild Card abilities
+- Twenty new spells that only come from cards:
+  - **Summons**: Spirit Wolves, Stone Guardian, Bat Swarm, Fire Elemental and Bone Guards. They fight at your level.
+  - **Team auras and buffs**: War Banner, Rallying Cry, Healing Circle, Shared Ward and Font of Insight.
+  - **Movement and tricks**: Shadow Step, Burst of Speed, Wild Decoy, Smoke and Mirrors and Tangling Vines.
+  - **Elemental combos**: Shatter Lance (double damage to frozen or rooted targets), Ignite Burst, Overload, Shadow Rend and Arcane Rupture (75% more against a target already burning, poisoned, or taking shadow or arcane damage over time).
+- Five more evolutions: Twin Fangs, Void Bolt, Arcane Barrage, Radiant Light and Tidal Surge.
+
+### At the level cap
+- The experience bar becomes a gold **bonus pick** bar: every full bar deals a bonus card, abilities and stats in turn.
+
+### Smaller changes
+- Quest text appears at once: no more waiting for it to write itself out before you can accept or complete a quest.
+- Wild Cards of Azeroth is now its own repository on GitHub, no longer listed as a fork.
+
 ## 0.2.0
 
 ### Heroes: no more classes

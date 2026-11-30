@@ -328,12 +328,15 @@ local SETTINGS = {
     { key = "curse", label = "Cursed stat cards", values = { "0", "10", "25", "50" }, suffix = "%", column = 1 },
     { key = "talents", label = "Talent cards (from level 10)", values = { "1", "0" }, names = { "On", "Off" }, column = 1 },
     { key = "hero", label = "Heroes: no classes (new characters)", values = { "1", "0" }, names = { "On", "Off" }, column = 1 },
+    { key = "team", label = "Team cards when a party member levels", values = { "1", "0" }, names = { "On", "Off" }, column = 1 },
     { key = "friendly", label = "Friendly factions", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
     { key = "revive", label = "Death: friends can revive you", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
     { key = "scaling", label = "Dungeons scale to your group", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
     { key = "difficulty", label = "Dungeon difficulty", values = { "75", "100", "125", "150" }, suffix = "%", column = 2, width = 64 },
     { key = "guardians", label = "Card Guardians: 1 in", values = { "0", "50", "150", "400" }, names = { "Off", "50", "150", "400" }, column = 2, width = 64 },
     { key = "champions", label = "World boss every", values = { "0", "45", "90", "180" }, names = { "Off", "45m", "90m", "3h" }, column = 2, width = 64 },
+    { key = "affixes", label = "Monster affixes: 1 in", values = { "0", "4", "8", "16" }, names = { "Off", "4", "8", "16" }, column = 2, width = 64 },
+    { key = "partyxp", label = "Party XP per extra member", values = { "0", "10", "20" }, suffix = "%", column = 2, width = 64 },
 }
 WC.GMSettings = SETTINGS
 local choices = {}
@@ -344,7 +347,7 @@ function WC.GMBuildSettings()
             local column = setting.column or 1
             rows[column] = rows[column] + 1
             local heading = UI.Heading(worldPage, setting.label, 290)
-            heading:SetPoint("TOPLEFT", worldPage, "TOPLEFT", 2 + (column - 1) * 306, -26 - (rows[column] - 1) * 52)
+            heading:SetPoint("TOPLEFT", worldPage, "TOPLEFT", 2 + (column - 1) * 306, -26 - (rows[column] - 1) * 44)
             local names = {}
             for position, value in ipairs(setting.values) do
                 names[position] = setting.names and setting.names[position] or (value .. (setting.suffix or ""))

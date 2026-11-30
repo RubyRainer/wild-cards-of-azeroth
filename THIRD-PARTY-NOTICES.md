@@ -1,6 +1,6 @@
 # Third-party notices
 
-Wild Cards of Azeroth is licensed under the GNU General Public License v3.0 (see `LICENSE`). It is a fork of
+Wild Cards of Azeroth is licensed under the GNU General Public License v3.0 (see `LICENSE`). It is built on
 [Hordes of Azeroth](https://github.com/jonhaldors/hordes-of-azeroth) by jonhaldors (GPL-3.0), whose launcher,
 tools and parts of whose addon and client code it builds on, and it builds on, ships with or downloads the
 following projects, each under its own licence.

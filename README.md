@@ -30,6 +30,9 @@
 - **Reroll, banish, skip or save** a pick for later, or pay a Card Reader in any capital to unlearn a card and get the pick back.
 - **Rage, mana and energy for everyone**, as three bars under your player frame that you can drag anywhere.
 - **Cards out in the world**: glowing Card Guardians, a Card Shrine by every flight master, Wild Card Champions that turn up as world bosses, and Wild Card Packs full of gear for your level.
+- **Monster affixes**: about 1 in 8 monsters is Molten, Vampiric, Swift, Shielded, Frenzied or Armored, tougher and worth more.
+- **Card quests**: Card Couriers with quest chains, bounty boards, and a card for finishing each zone's big story.
+- **Sealed Card Packs** from the Card Vendor in every capital: Common, Rare and Epic, and you can trade them.
 - **Both factions' cities are friendly to everyone**: Horde and Alliance players can quest, group and shop together.
 
 ## Playing with friends
@@ -41,7 +44,7 @@ Everyone installs the game on their own PC. To play together, one of you hosts:
 
 The host gets **full GM powers** in their world, with a **GM Menu** to find and run any server command, and can make friends co-hosts. Every GM action is shown in the lobby log, and hosts and co-hosts carry a `[Host]` / `[Co-host]` tag. The host also sets the world's options, such as the XP rate.
 
-Up to 10 players. The world runs while the host plays.
+Up to 10 players. The world runs while the host plays. In a group, everyone gets a team card when someone levels up, and kills give more experience.
 
 If your friends can't reach you over the internet, forward **TCP port 3725** on your router to your PC, or all join the same VPN (Tailscale, ZeroTier) and host with the VPN address.
 
@@ -64,13 +67,13 @@ From then on, start the game with the launcher. It starts your server, then the 
 
 ## What's in this version, and what's next
 
-Version 0.2.0 adds Heroes, talent cards, ultimates, racial cards, Wild Card abilities and evolutions, school sets, new stat cards, Card Readers, Card Guardians, Card Shrines, Wild Card Champions, Wild Card Packs, friend revive, dungeon scaling and a new dark-and-gold look. The [changelog](CHANGELOG.md) has the details.
+Version 0.3.0 adds monster affixes, card quests (Card Couriers, bounty boards and zone finales), Card Vendors with Sealed Card Packs, team cards and a party experience bonus, twenty more Wild Card abilities (summons, team auras, movement tricks and elemental combos), five more evolutions and a bonus pick bar at the level cap. Version 0.2.0 brought Heroes, talent cards, ultimates, sets and evolutions, Card Guardians, Shrines and Champions. The [changelog](CHANGELOG.md) has the details.
 
-Planned, from the design: more Wild Card abilities and evolutions, mob affixes, a card vendor with sealed packs, a Gurubashi wave arena, card quests, team card picks and a stats board.
+Planned, from the design: a Gurubashi wave arena, a lobby stats board, and more Wild Card abilities and evolutions.
 
 ## For developers
 
-Wild Cards of Azeroth is a fork of [Hordes of Azeroth](https://github.com/jonhaldors/hordes-of-azeroth), and the tree is laid out the same way. It is also a game folder: put your own 1.12.1 game files in the checkout to run it.
+Wild Cards of Azeroth is built on the launcher and tools of [Hordes of Azeroth](https://github.com/jonhaldors/hordes-of-azeroth), and the tree is laid out the same way. It is also a game folder: put your own 1.12.1 game files in the checkout to run it.
 
 | Part | Where | Repository |
 |---|---|---|
@@ -84,9 +87,10 @@ Wild Cards of Azeroth is a fork of [Hordes of Azeroth](https://github.com/jonhal
 git clone --recurse-submodules https://github.com/RubyRainer/wild-cards-of-azeroth.git
 ```
 
-- `tools\build-client.ps1` builds the client. Build the server with CMake as in [BUILDING.md](BUILDING.md), the Hordes of Azeroth guide this fork started from.
+- `tools\build-client.ps1` builds the client. Build the server with CMake as in [BUILDING.md](BUILDING.md).
 - `tools\start-server.ps1` starts the database, the servers and the lobby agent; `tools\launch-client.ps1` starts the game; `tools\stop-server.ps1` stops it all.
 - `tools\apply-migrations.ps1` applies the server's SQL migrations, including the card pool.
+- `tools\build-custom-spells.py` turns `tools\custom-spells.tsv` and `custom-creatures.tsv` into the Wild Card abilities, affixes and summons (server migration and the client's spell list); `tools\build-card-quests.py` writes the card quests from the world database; `tools\build-launcher-art.py` and `tools\build-wildcards-textures.py` draw the art.
 - `tools\make-friend-package.ps1 -Repository owner/repo` builds a release: the friend download and the files the launcher updates from.
 
 The local database runs on port 3307 (`WC_DB_PORT` moves it).

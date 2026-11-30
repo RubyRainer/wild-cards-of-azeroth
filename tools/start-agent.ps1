@@ -16,9 +16,14 @@ if (Get-Process WildCardsAgent -ErrorAction SilentlyContinue) {
     return
 }
 
-# A fresh secret each start.
-$secret = -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
-Set-Content -Path $secretFile -Value $secret -Encoding ascii -NoNewline
+# Keep the secret across restarts, so a game that is already running (it read
+# the secret when it started) still reaches a restarted agent. A new one is
+# made only the first time, or after the file is deleted.
+$secret = if (Test-Path $secretFile) { (Get-Content $secretFile -Raw).Trim() } else { '' }
+if ($secret -notmatch '^[0-9a-f]{32}$') {
+    $secret = -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+    Set-Content -Path $secretFile -Value $secret -Encoding ascii -NoNewline
+}
 
 Write-Host 'Starting the lobby agent...'
 Start-Quoted $agent @('--root', $RepoRoot, '--port', '3727', '--gate', '3725', '--db-port', "$DbPort", '--secret', $secret) $RepoRoot 'Hidden' | Out-Null
