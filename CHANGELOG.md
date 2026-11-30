@@ -17,6 +17,12 @@
 - School sets: 3, 5, 7 and 10 ability cards of one school raise its damage by 3, 6, 10 and 15%.
 - Card Readers in every capital's inn unlearn a card for gold and give you the pick back.
 
+### Out in the world
+- Card Guardians: now and then a creature out in the world spawns bigger, tougher and glowing. Defeat it for a bonus card pick (and sometimes a Wild Card Pack).
+- Card Shrines stand beside every flight master. Each one deals you one card, once per character.
+- Wild Card Champions: every 90 minutes a world boss appears near someone out in the world and everyone is told where. Everyone who helps defeat it gets two card picks and a Wild Card Pack. The host can summon one any time from the GM menu.
+- Wild Card Packs: creatures drop them now and then. Open one for two or three random pieces of gear for your level.
+
 ### A new look
 - The card screen: cards land face down and flip over, glowing in their rarity's colour, with the spell's description, before/after numbers and a light sweep on rare cards.
 - The Wild Cards window: your deck by class, with talents and sets; the card book with every card in the game (the ones you haven't found are hidden); your stat totals.
