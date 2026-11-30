@@ -124,7 +124,7 @@ namespace HordesOfAzeroth.Launcher
         {
             if (m_settings.RunDataAsked || !RunUpload.IsConfigured)
                 return;
-            string question = Loc.T("Hordes of Azeroth is in early access. Can the launcher send data about your runs to help balance the game?\n\n"
+            string question = Loc.T("Wild Cards of Azeroth is in early access. Can the launcher send data about your runs to help balance the game?\n\n"
                 + "After each run it sends your build, picks, boss times and how the run ended, with a random id for this install. No names, chat or files. "
                 + "You can turn it off any time in the … menu.");
             m_settings.SendRunData = await Dialog.AskAsync(this, question);
@@ -240,7 +240,7 @@ namespace HordesOfAzeroth.Launcher
             m_tray = new TrayIcon
             {
                 Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://WildCardsLauncher/art/icon.ico"))),
-                ToolTipText = Loc.T("Hordes of Azeroth"),
+                ToolTipText = Loc.T("Wild Cards of Azeroth"),
                 Menu = menu,
                 IsVisible = true,
             };
@@ -376,7 +376,7 @@ namespace HordesOfAzeroth.Launcher
             if (!IsInstalled())
             {
                 if (!Installer.IsStockClient(m_folder))
-                    SetState(LauncherState.Missing, Loc.T("This client can't be used"), Loc.T("Hordes of Azeroth needs the English World of Warcraft 1.12.1 (build 5875) WoW.exe."));
+                    SetState(LauncherState.Missing, Loc.T("This client can't be used"), Loc.T("Wild Cards of Azeroth needs the English World of Warcraft 1.12.1 (build 5875) WoW.exe."));
                 else if (m_installer.IsComplete)
                     SetState(LauncherState.NotInstalled, Loc.T("Some game files are missing"), Loc.T("press Repair to put them back"));
                 else if (m_installer.CompletedSteps.Count > 0)
@@ -840,7 +840,7 @@ namespace HordesOfAzeroth.Launcher
         }
 
         void ShowRepairCard(int current, string explanation) =>
-            ShowStepsCard(Loc.T("REPAIR"), Loc.T("Repairing Hordes of Azeroth"), explanation, Installer.RepairSteps, current);
+            ShowStepsCard(Loc.T("REPAIR"), Loc.T("Repairing Wild Cards of Azeroth"), explanation, Installer.RepairSteps, current);
 
         void ShowStepProgress(InstallProgress p)
         {
@@ -1414,7 +1414,7 @@ namespace HordesOfAzeroth.Launcher
             {
                 m_trayOpen.Header = Loc.T("Open launcher");
                 m_trayQuit.Header = Loc.T("Quit");
-                m_tray.ToolTipText = Loc.T("Hordes of Azeroth");
+                m_tray.ToolTipText = Loc.T("Wild Cards of Azeroth");
             }
             if (m_state != LauncherState.Installing)
                 ShowNotePage();

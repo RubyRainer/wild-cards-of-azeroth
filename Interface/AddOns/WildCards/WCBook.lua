@@ -555,7 +555,7 @@ local function BookCell(index)
         end
         local class = WC.CLASS[card.classId]
         local rarity = WC.RARITY[card.rarity] or WC.RARITY[0]
-        local kinds = { t = "talent", r = "racial card", a = "card" }
+        local kinds = { t = "talent", r = "racial card", a = "card", c = "Wild Card ability", e = "evolution (fuses two cards)" }
         GameTooltip:AddLine("|cff" .. rarity.hex .. rarity.name .. "|r" .. (class and (" |cff" .. class.hex .. class.name .. "|r") or "")
             .. " " .. (kinds[card.kind] or "card") .. ", from level " .. card.minLevel, 1, 1, 1)
         local owned = WC.ownedById[card.cardId]
@@ -625,8 +625,9 @@ function Refresh.Book()
                 cell.iconFrame:SetVertexColor(0.45, 0.45, 0.45)
             end
             local class = WC.CLASS[card.classId]
-            local tag = card.kind == "t" and "|cffc080ffTalent|r " or (card.kind == "r" and "|cffffd100Racial|r " or "")
-            cell.info:SetText(tag .. (class and ("|cff" .. class.hex .. class.name .. "|r") or (card.kind == "r" and "" or "|cffffd100Wild|r")) .. "  |cff888888L" .. card.minLevel .. "|r")
+            local tags = { t = "|cffc080ffTalent|r ", r = "|cffffd100Racial|r ", c = "|cffffd100Wild Card|r ", e = "|cffff8000Evolution|r " }
+            local tag = tags[card.kind] or ""
+            cell.info:SetText(tag .. (class and ("|cff" .. class.hex .. class.name .. "|r") or ((card.kind == "a") and "|cffffd100Wild|r" or "")) .. "  |cff888888L" .. card.minLevel .. "|r")
             if owned then cell.check:Show() else cell.check:Hide() end
             cell:Show()
         else

@@ -252,7 +252,7 @@ namespace HordesOfAzeroth.Launcher
             foreach (PortOwners.Owner owner in PortOwners.Listening(port))
                 if (!owner.IsInside(m_folder.Root))
                     throw new InvalidOperationException(
-                        Loc.T("Port {0} is in use by {1}. Hordes of Azeroth needs it for {2}. Close that program (or stop its service) and try again.", port, owner.Describe(), Loc.T(use)));
+                        Loc.T("Port {0} is in use by {1}. Wild Cards of Azeroth needs it for {2}. Close that program (or stop its service) and try again.", port, owner.Describe(), Loc.T(use)));
         }
 
         public bool DatabaseExists => Directory.Exists(Path.Combine(m_folder.MariaDbData, "mysql"));

@@ -46,7 +46,7 @@ namespace HordesOfAzeroth.Launcher
                 CopyFolderIfPresent(m_folder.ClientBindings, Path.Combine(work, BindingsFolder));
                 File.WriteAllText(Path.Combine(work, InstallIdFile), m_settings.InstallId);
                 Directory.CreateDirectory(Folder);
-                string zip = Path.Combine(Folder, $"Hordes of Azeroth save {DateTime.Now:yyyy-MM-dd HHmmss}{label}.zip");
+                string zip = Path.Combine(Folder, $"Wild Cards of Azeroth save {DateTime.Now:yyyy-MM-dd HHmmss}{label}.zip");
                 ZipFile.CreateFromDirectory(work, zip);
                 return zip;
             }
@@ -64,7 +64,7 @@ namespace HordesOfAzeroth.Launcher
                 ZipFile.ExtractToDirectory(zip, work);
                 string database = Path.Combine(work, DatabaseFile);
                 if (!File.Exists(database))
-                    throw new InvalidDataException(Loc.T("This file isn't a Hordes of Azeroth save backup."));
+                    throw new InvalidDataException(Loc.T("This file isn't a Wild Cards of Azeroth save backup."));
                 await BackUpAsync(" before restore", cancel);
                 await m_server.QueryAsync("mysql", "DROP DATABASE IF EXISTS characters; DROP DATABASE IF EXISTS realmd");
                 await m_server.RunSqlFileAsync(null, database);

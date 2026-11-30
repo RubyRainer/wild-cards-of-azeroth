@@ -8,7 +8,7 @@ namespace HordesOfAzeroth.Launcher
     sealed class CoopPorts
     {
         static readonly TimeSpan DiscoveryTime = TimeSpan.FromSeconds(6);
-        const string Description = "Hordes of Azeroth co-op";
+        const string Description = "Wild Cards of Azeroth lobby";
 
         INatDevice m_device;
         Mapping m_mapping;

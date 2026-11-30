@@ -15,14 +15,21 @@
 > Wild Cards of Azeroth is an early version, made to play with friends. Expect rough edges.
 > It does not include or link the World of Warcraft client: you need your own copy of 1.12.1.
 
+<p align="center">
+  <img src="tools/launcher/art/background.jpg" width="720" alt="A fan of Wild Cards">
+</p>
+
 ## How it plays
 
 - **The classic world**, quests, dungeons and all, on a server that runs on your own PC.
-- **4 ability cards every level.** Pick one. The pool holds spells from every class, weighted towards your own. Picking a card you already have ranks it up, as far as your level allows.
+- **No classes: everyone is a Hero.** Pick your race and looks, start with two random abilities, and wear any armor and use any weapon from level 1.
+- **4 ability cards every level.** Pick one. The pool holds every class's spells, the other races' racials and Wild Card abilities you won't find anywhere else. Picking a card you already have ranks it up, as far as your level allows.
+- **Talent cards from level 10** and **ultimates at levels 20, 40 and 60**, drawn from every class's talent trees and the rarest spells.
+- **Sets and evolutions.** Three or more cards of one school raise its damage. Hold both halves of a pair, such as Fireball and Frostbolt, and they can fuse into something new.
 - **4 stat cards every 5 levels**, as an extra pick: Common, Rare, Epic or Legendary, and their value grows with your level. About 1 in 10 is cursed, a bigger upside with a downside.
-- **Reroll, banish, skip or save** a pick for later.
-- **Rage, mana and energy for every class**, as three bars under your player frame that you can drag anywhere.
-- **Trainers teach no class spells.** You start with your class's first spells, and the rest comes from cards.
+- **Reroll, banish, skip or save** a pick for later, or pay a Card Reader in any capital to unlearn a card and get the pick back.
+- **Rage, mana and energy for everyone**, as three bars under your player frame that you can drag anywhere.
+- **Cards out in the world**: glowing Card Guardians, a Card Shrine by every flight master, Wild Card Champions that turn up as world bosses, and Wild Card Packs full of gear for your level.
 - **Both factions' cities are friendly to everyone**: Horde and Alliance players can quest, group and shop together.
 
 ## Playing with friends
@@ -57,9 +64,9 @@ From then on, start the game with the launcher. It starts your server, then the 
 
 ## What's in this version, and what's next
 
-Version 0.1.0 has ability and stat cards, reroll/banish/skip/save, the three resource bars, friendly factions, hosting with lobby codes, guest accounts, the host's GM Menu, co-hosts and the action log.
+Version 0.2.0 adds Heroes, talent cards, ultimates, racial cards, Wild Card abilities and evolutions, school sets, new stat cards, Card Readers, Card Guardians, Card Shrines, Wild Card Champions, Wild Card Packs, friend revive, dungeon scaling and a new dark-and-gold look. The [changelog](CHANGELOG.md) has the details.
 
-Planned, from the design: talent cards, about 30 custom abilities, ultimates at levels 20, 40 and 60, card sets and evolutions, more stats (hit, dodge, spell power, haste, move speed, cooldowns), a friend-revive death mode, instance scaling, card shrines, guardians and world bosses, item bags with gear that levels with you, team card picks and a stats board.
+Planned, from the design: more Wild Card abilities and evolutions, mob affixes, a card vendor with sealed packs, a Gurubashi wave arena, card quests, team card picks and a stats board.
 
 ## For developers
 

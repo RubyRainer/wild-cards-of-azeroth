@@ -343,12 +343,23 @@ local function FillCard(card, option)
         UI.ClassIcon(card.classIcon, option.classId)
         local owner = class and ("|cff" .. class.hex .. class.name .. "|r") or "|cffffd100Wild|r"
         local what = option.talent and "|cffc080ffTALENT|r  " or ""
+        local new = "|cff40ff40NEW|r  "
+        if option.cardKind == "e" then
+            -- Short enough for the card's width; the description names the two cards.
+            what = "|cffff8000EVOLUTION|r  "
+            new = ""
+            owner = "|cffccccccfuses 2 cards|r"
+        elseif option.cardKind == "c" then
+            owner = "|cffffd100Wild Card|r"
+        elseif option.cardKind == "r" then
+            owner = "|cffffd100Racial|r"
+        end
         local of = (option.talent and option.maxRank > 0) and ("/" .. option.maxRank) or ""
         if option.rankFrom > 0 then
             card.kind:SetText(what .. "|cff40ff40RANK UP|r  " .. owner)
             card.line1:SetText("|cffaaaaaaRank " .. option.rankFrom .. of .. "|r  >  |cff40ff40Rank " .. option.rankTo .. of .. "|r")
         else
-            card.kind:SetText(what .. "|cff40ff40NEW|r  " .. owner)
+            card.kind:SetText(what .. new .. owner)
             card.line1:SetText("|cffffffffRank " .. option.rankTo .. of .. "|r")
         end
         card.line2:SetText(option.info)
@@ -717,6 +728,7 @@ WC.On("opt", function(f)
         option.name = f[14] or "?"
         option.maxRank = tonumber(f[15]) or 0
         option.talent = f[3] == "t"
+        option.cardKind = f[16] or "a"      -- a ability, c Wild Card, e evolution, r racial
         if powerType == 1 then cost = floor(cost / 10) end
         option.info = school .. (cost > 0 and ("  -  " .. cost .. " " .. (WC.POWER[powerType] or "")) or "")
     else

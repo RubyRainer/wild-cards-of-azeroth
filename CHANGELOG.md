@@ -15,6 +15,8 @@
 - Card rarities: higher-level spells are rarer, a few signature spells are legendary.
 - New stat cards: dodge, hit, spell critical, spell damage, healing, haste, movement speed and cooldown reduction.
 - School sets: 3, 5, 7 and 10 ability cards of one school raise its damage by 3, 6, 10 and 15%.
+- Wild Card abilities: ten new spells that only come from cards, like Rage Bolt (fire paid for with rage), Wild Leap and Thunder Spear. They get their own spellbook tab.
+- Evolutions: hold both halves of a pair (Fireball and Frostbolt, say) and its evolution card turns up in your offers. Picking it fuses the two into a stronger spell, such as Frostfire Bolt, and gives you a pick back. Five pairs so far.
 - Card Readers in every capital's inn unlearn a card for gold and give you the pick back.
 
 ### Out in the world
@@ -29,6 +31,7 @@
 - One lobby window with Host, Join and the host's GM tabs, in dark stone and gold.
 - New abilities go straight onto your action bar.
 - A minimap button, a picks button with a glow, and restyled resource bars.
+- The launcher has its own art and icon.
 
 ### Playing with friends
 - Friend revive: stand at a dead friend's body for 5 seconds to bring them back (a host option).
