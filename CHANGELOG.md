@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.0
+
+### Heroes: no more classes
+- Every character is a Hero. Pick your race, gender and looks; there is no class to choose.
+- A new Hero starts with two random abilities and can wear any armor and use any weapon from level 1.
+- Characters you already have become Heroes at their next login: the class spells they didn't get from cards turn into ability picks. Their level, gear and cards stay.
+- No class is favoured when cards are dealt. Your spellbook has a tab for each class whose spells you hold.
+
+### More cards
+- Talent cards: from level 10, every level up also deals a talent from any class's trees. Talents rank up like abilities.
+- Ultimates: levels 20, 40 and 60 deal an offer of the most powerful cards.
+- Racial cards: the other races' racials show up as rare cards.
+- Card rarities: higher-level spells are rarer, a few signature spells are legendary.
+- New stat cards: dodge, hit, spell critical, spell damage, healing, haste, movement speed and cooldown reduction.
+- School sets: 3, 5, 7 and 10 ability cards of one school raise its damage by 3, 6, 10 and 15%.
+- Card Readers in every capital's inn unlearn a card for gold and give you the pick back.
+
+### A new look
+- The card screen: cards land face down and flip over, glowing in their rarity's colour, with the spell's description, before/after numbers and a light sweep on rare cards.
+- The Wild Cards window: your deck by class, with talents and sets; the card book with every card in the game (the ones you haven't found are hidden); your stat totals.
+- One lobby window with Host, Join and the host's GM tabs, in dark stone and gold.
+- New abilities go straight onto your action bar.
+- A minimap button, a picks button with a glow, and restyled resource bars.
+
+### Playing with friends
+- Friend revive: stand at a dead friend's body for 5 seconds to bring them back (a host option).
+- Dungeons scale to your group's size, with a difficulty setting for the host.
+- New host options in the GM menu's World tab: Heroes, talent cards, friend revive, dungeon scaling and difficulty.
+
 ## 0.1.0
 
 The first Wild Cards of Azeroth release.

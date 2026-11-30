@@ -134,14 +134,14 @@ function WC.GMRefreshPlayers()
         if item.name == gm.selectedPlayer then playerList.selected = item end
     end
     playerList:Refresh(function(row, item)
-        local class = WC.CLASS[item.class]
+        local class = WC.PlayerClass(item.class)
         local role = item.role ~= "" and ("  |cff" .. (TAG_COLOR[item.role] or "ffd100") .. "[" .. item.role .. "]|r") or ""
         row.text:SetText("|cffffffff" .. item.name .. "|r  |cff" .. (class and class.hex or "aaaaaa") .. item.level .. " "
             .. (class and class.name or "") .. "|r" .. role)
     end)
     local selected = playerList.selected
     if selected then
-        local class = WC.CLASS[selected.class]
+        local class = WC.PlayerClass(selected.class)
         who.name:SetText(selected.name)
         who.name:SetTextColor(1, 0.86, 0.45)
         who.info:SetText("Level " .. selected.level .. " " .. (class and ("|cff" .. class.hex .. class.name .. "|r") or "")
@@ -327,10 +327,13 @@ local SETTINGS = {
     { key = "statevery", label = "Stat card offer every", values = { "3", "5", "10" }, suffix = " lvls", column = 1 },
     { key = "curse", label = "Cursed stat cards", values = { "0", "10", "25", "50" }, suffix = "%", column = 1 },
     { key = "talents", label = "Talent cards (from level 10)", values = { "1", "0" }, names = { "On", "Off" }, column = 1 },
+    { key = "hero", label = "Heroes: no classes (new characters)", values = { "1", "0" }, names = { "On", "Off" }, column = 1 },
     { key = "friendly", label = "Friendly factions", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
     { key = "revive", label = "Death: friends can revive you", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
     { key = "scaling", label = "Dungeons scale to your group", values = { "1", "0" }, names = { "On", "Off" }, column = 2 },
     { key = "difficulty", label = "Dungeon difficulty", values = { "75", "100", "125", "150" }, suffix = "%", column = 2, width = 64 },
+    { key = "guardians", label = "Card Guardians: 1 in", values = { "0", "50", "150", "400" }, names = { "Off", "50", "150", "400" }, column = 2, width = 64 },
+    { key = "champions", label = "World boss every", values = { "0", "45", "90", "180" }, names = { "Off", "45m", "90m", "3h" }, column = 2, width = 64 },
 }
 WC.GMSettings = SETTINGS
 local choices = {}
@@ -356,6 +359,9 @@ function WC.GMBuildSettings()
     end
 end
 WC.GMBuildSettings()
+
+local summonChampion = UI.Button(worldPage, "Summon a world boss here", 200, function() Run("wc champion") end, 24)
+summonChampion:SetPoint("BOTTOMRIGHT", worldPage, "BOTTOMRIGHT", -2, 4)
 
 function WC.GMRefreshSettings()
     local isHost = gm.role == "Host"

@@ -318,3 +318,42 @@ SlashCmdList["WILDCARDS"] = function(message)
         WC.Print("/wc - your card pick   /wc deck - your cards   /wc book - the card book   /wc stats - stat cards   /wc lobby - host or join   /wc gm - GM menu (host)   /wc bars unlock|lock|reset|hide|show   /wc autobar on|off")
     end
 end
+
+-- ---------------------------------------------------------------------------
+-- Heroes: no classes, so no talent window (talents come from talent cards and
+-- show in the deck), and a Hero is called a Hero.
+-- ---------------------------------------------------------------------------
+
+WC.HERO = { name = "Hero", hex = "ffd100" }
+
+-- How a player's class reads: every character is a Hero (a warrior underneath).
+function WC.PlayerClass(classId)
+    if classId == 1 then return WC.HERO end
+    return WC.CLASS[classId]
+end
+
+function UpdateTalentButton()
+    if TalentMicroButton then
+        TalentMicroButton:Hide()
+        if QuestLogMicroButton then
+            QuestLogMicroButton:ClearAllPoints()
+            QuestLogMicroButton:SetPoint("BOTTOMLEFT", "TalentMicroButton", "BOTTOMLEFT", 0, 0)
+        end
+    end
+end
+WC.AfterLoad(UpdateTalentButton)
+
+-- A Hero is a warrior underneath, and a warrior's main bar swaps to a stance
+-- page whenever a "stance" is up, which for a Hero includes paladin auras and
+-- other stance-bar spells from cards. Heroes keep one main bar.
+local OriginalGetBonusBarOffset = GetBonusBarOffset
+function GetBonusBarOffset()
+    local _, token = UnitClass("player")
+    if token == "WARRIOR" then
+        return 0
+    end
+    return OriginalGetBonusBarOffset()
+end
+WC.AfterLoad(function()
+    if HideBonusActionBar then HideBonusActionBar() end
+end)

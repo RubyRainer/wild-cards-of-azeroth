@@ -353,7 +353,7 @@ local function FillCard(card, option)
         end
         card.line2:SetText(option.info)
         card.descSpell = option.spellId
-        card.desc:SetText(UI.Shorten(UI.SpellDescription(option.spellId), 118) or "")
+        card.desc:SetText(UI.Shorten(UI.SpellDescription(option.spellId), 96) or "")
     else
         card.descSpell = nil
         card.desc:SetText("")
@@ -577,7 +577,7 @@ local function AnimateCard(card, option, elapsed)
         card.descWait = (card.descWait or 0) - elapsed
         if card.descWait <= 0 then
             card.descWait = 0.3
-            card.desc:SetText(UI.Shorten(UI.SpellDescription(card.descSpell), 118) or "")
+            card.desc:SetText(UI.Shorten(UI.SpellDescription(card.descSpell), 96) or "")
         end
     end
 

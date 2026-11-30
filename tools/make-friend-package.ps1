@@ -73,8 +73,9 @@ Copy-Into $pkg (Join-Path $RepoRoot 'client\LICENSE-APACHE') 'licenses\benilla-L
 
 Write-Host '=== Addon'
 $pkg = New-Package 'addon'
-Get-ChildItem (Join-Path $RepoRoot 'Interface\AddOns\WildCards') -File | Where-Object { $_.Name -ne 'WCIcons.lua' } | ForEach-Object {
-    Copy-Into $pkg $_.FullName "Interface\AddOns\WildCards\$($_.Name)"
+$addonRoot = Join-Path $RepoRoot 'Interface\AddOns\WildCards'
+Get-ChildItem $addonRoot -File -Recurse | Where-Object { $_.Name -ne 'WCIcons.lua' } | ForEach-Object {
+    Copy-Into $pkg $_.FullName ("Interface\AddOns\WildCards\" + $_.FullName.Substring($addonRoot.Length + 1))
 }
 
 Write-Host '=== Server'
