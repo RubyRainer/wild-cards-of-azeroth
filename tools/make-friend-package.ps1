@@ -60,8 +60,12 @@ function Copy-Into([string]$PackageDir, [string]$Source, [string]$Relative) {
 
 Write-Host '=== Launcher'
 $launcherOut = Join-Path $stage 'launcher-build'
-& dotnet publish (Join-Path $RepoRoot 'tools\launcher\WildCardsLauncher.csproj') -c Release -r win-x64 -nologo -v q "-p:Repository=$Repository" -o $launcherOut
+# Built outside tools\launcher\bin, so a launcher running from there (the
+# server's tray icon) doesn't block the release.
+$launcherBin = (Join-Path $release 'launcher-bin') + '\'
+& dotnet publish (Join-Path $RepoRoot 'tools\launcher\WildCardsLauncher.csproj') -c Release -r win-x64 -nologo -v q "-p:Repository=$Repository" "-p:OutputPath=$launcherBin" -o $launcherOut
 if ($LASTEXITCODE -ne 0) { throw 'The launcher build failed.' }
+Remove-Item $launcherBin -Recurse -Force -ErrorAction SilentlyContinue
 $launcherExe = Join-Path $launcherOut 'WildCardsLauncher.exe'
 $pkg = New-Package 'launcher'
 Copy-Into $pkg $launcherExe 'WildCardsLauncher.exe'
