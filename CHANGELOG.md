@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0
+
+### Servers at your own web address
+- The host can run their world as a server at a web address they own on Cloudflare (for example `play.example.com`), through a Cloudflare Tunnel: no router port to open, and the host's home address stays hidden. `tools\setup-server.ps1` sets it up once.
+- The server runs from the launcher's tray icon and keeps running when you close the game. The launcher can start it when you sign in to Windows, and starts the world again if it stops.
+- **A sign-up website** at the server's address: players pick an account name and password, with their Discord name and a note to the host. They can check whether they're in and change their password there.
+- **An admin page** for the host, from the tray icon or from any device with an admin login: let sign-ups in or turn them down, give a lobby-code friend's characters to their new account, kick, ban, make co-hosts, reset passwords, and set the world's name and player limit.
+- **Joining by address**: in the Join tab, type the server's address, your account name and your password. A Sign up button opens the server's website. Nothing else to install: the game connects through Cloudflare by itself.
+
+### A GM Menu with no typing
+- The GM Menu is now tabs of buttons: Players, Teleport, Items, Cards and World. Pick an action, then who, where, what and how much, and click Do it. The panel shows the command it runs.
+- **Players**: go to, bring here, revive, heal, repair, set level, run speed, flying, god mode, invisible, mute and kick.
+- **Teleport**: send yourself or anyone to about 110 cities, towns, zones, dungeons and raids.
+- **Items**: gold, gear by slot, level and rarity, a whole gear set for their level, a mount their race can ride (with riding), bags and card packs. What doesn't fit in their bags comes by mail.
+- **Cards**: give or take any card by browsing class and kind, deal picks, add named stat cards, show or reset someone's cards.
+- **World**: the world settings, weather, ready-made announcements, a world boss, affixes, spawning monsters by level and kind, and respawning.
+- The old command list is still there, as Advanced, with a list of online players to add their names.
+- **Co-hosts get the tabs you tick**, in the lobby's Host tab or on the admin page. The server checks every command a co-host runs against them.
+
 ## 0.3.0
 
 ### Monster affixes

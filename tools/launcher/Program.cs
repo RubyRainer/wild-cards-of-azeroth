@@ -18,6 +18,9 @@ namespace HordesOfAzeroth.Launcher
 
         public static event Action ShowRequested;
 
+        // Started at Windows sign-in to run the server (ServerMode.cs): stay in the tray.
+        public static bool StartedForServer { get; private set; }
+
         [STAThread]
         static int Main(string[] args)
         {
@@ -34,10 +37,12 @@ namespace HordesOfAzeroth.Launcher
                 if (File.Exists(Path.Combine(files, Platform.ManifestName)))
                     UpdateCheck.LocalSource = files;
             }
+            StartedForServer = Array.IndexOf(args, "--server") >= 0;
             s_single = new Mutex(true, InstanceName, out bool first);
             if (!first && !OwnAfterRestart())
             {
-                AskRunningLauncherToShow();
+                if (!StartedForServer)
+                    AskRunningLauncherToShow();
                 return 0;
             }
             AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashReports.RecordLauncherCrash(e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString()));

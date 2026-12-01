@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Net.Sockets;
+using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -28,11 +32,24 @@ namespace WildCards.Agent
                 m_identityPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WildCards", "identity.key");
         }
 
-        // joined <gate address> <token> <account> <password> <lobby name>
-        public async Task<string> JoinAsync(string code, string password, string name)
+        // joined <gate address> <token> <account> <password> <lobby name> [server]
+        public async Task<string> JoinAsync(string code, string password, string name, string account = "")
         {
+            // A web address (play.example.com): a Wild Cards server behind a
+            // Cloudflare Tunnel, joined with an account. Anything else is a lobby
+            // code or host:port, joined straight to the host's gate.
+            string server = ServerAddress(code);
+            if (server != null)
+            {
+                ServerInfo info = await FetchServerInfoAsync(server);
+                if (info != null)
+                    return await JoinServerAsync(server, info, account, password, name);
+            }
+
             if (!LobbyCode.TryDecode(code, out string host, out int port, out byte[] fingerprint, out string problem))
                 throw new InvalidOperationException(problem);
+            m_tunnel?.Dispose();
+            m_tunnel = null;
 
             using TcpClient client = new TcpClient { NoDelay = true };
             using (CancellationTokenSource timeout = new CancellationTokenSource(ConnectTimeout))
@@ -95,6 +112,146 @@ namespace WildCards.Agent
                 Log.Write($"Left {JoinedLobby}");
             JoinedAddress = null;
             JoinedLobby = null;
+            m_tunnel?.Dispose();
+            m_tunnel = null;
+        }
+
+        // ---- Servers (a web address and an account) -----------------------------------
+
+        sealed class ServerInfo
+        {
+            public string Name = "";
+            public string Game = "/game-link";
+            public string SignUp = "/signup";
+        }
+
+        static readonly HttpClient s_web = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+        LobbyTunnel m_tunnel;
+
+        // "play.example.com", "https://play.example.com/": the host name; null
+        // for lobby codes, IP addresses and host:port.
+        static string ServerAddress(string code)
+        {
+            string text = (code ?? "").Trim().ToLowerInvariant();
+            if (text.StartsWith("https://"))
+                text = text.Substring(8);
+            else if (text.StartsWith("http://"))
+                text = text.Substring(7);
+            text = text.TrimEnd('/');
+            if (text.Length < 4 || text.Length > 200 || text.Contains(':') || text.Contains('/'))
+                return null;
+            string[] labels = text.Split('.');
+            if (labels.Length < 2 || labels.Any(l => l.Length == 0 || l.Length > 63 || !l.All(c => (c >= 'a' && c <= 'z') || char.IsAsciiDigit(c) || c == '-')))
+                return null;
+            if (!labels[^1].Any(c => c >= 'a' && c <= 'z'))
+                return null;   // an IPv4 address
+            return text;
+        }
+
+        // The server's /wildcards.json, or null when the address isn't a Wild
+        // Cards server (then it's tried as a host name for a lobby gate).
+        static async Task<ServerInfo> FetchServerInfoAsync(string server)
+        {
+            HttpResponseMessage response;
+            try
+            {
+                response = await s_web.GetAsync($"https://{server}/wildcards.json");
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+            using (response)
+            {
+                // Cloudflare answers for a server whose PC is off (502, 530...).
+                if ((int)response.StatusCode >= 500 && response.Headers.Server.ToString().Contains("cloudflare", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"The server at {server} isn't running right now. Try again later.");
+                if (!response.IsSuccessStatusCode)
+                    return null;
+                try
+                {
+                    using JsonDocument json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                    JsonElement root = json.RootElement;
+                    if (!root.TryGetProperty("wildcards", out JsonElement version) || version.GetInt32() != 1)
+                        return null;
+                    ServerInfo info = new ServerInfo();
+                    if (root.TryGetProperty("name", out JsonElement name))
+                        info.Name = new string((name.GetString() ?? "").Where(c => !char.IsControl(c)).Take(40).ToArray());
+                    if (root.TryGetProperty("game", out JsonElement game) && SafePath(game.GetString()))
+                        info.Game = game.GetString();
+                    if (root.TryGetProperty("signup", out JsonElement signUp) && SafePath(signUp.GetString()))
+                        info.SignUp = signUp.GetString();
+                    if (info.Name.Length == 0)
+                        info.Name = server;
+                    return info;
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+            }
+        }
+
+        static bool SafePath(string path) =>
+            path != null && path.Length > 1 && path.Length < 60 && path[0] == '/' && path.All(c => (c >= 'a' && c <= 'z') || char.IsAsciiDigit(c) || c == '/' || c == '-');
+
+        async Task<string> JoinServerAsync(string server, ServerInfo info, string account, string password, string name)
+        {
+            account = (account ?? "").Trim().ToUpperInvariant();
+            if (account.Length == 0 || string.IsNullOrEmpty(password))
+                throw new InvalidOperationException($"{info.Name} is a server: enter your account name and password. No account yet? Click Sign up.");
+            if (!LobbyAccounts.ValidName(account))
+                throw new InvalidOperationException("Account names are 3 to 16 letters and numbers.");
+
+            HttpResponseMessage response;
+            try
+            {
+                response = await s_web.PostAsync($"https://{server}/api/join", new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["account"] = account,
+                    ["password"] = password,
+                    ["name"] = name ?? "",
+                }));
+            }
+            catch (Exception)
+            {
+                throw new InvalidOperationException($"Couldn't reach {server}. Check your internet connection.");
+            }
+            string answer;
+            using (response)
+                answer = (await response.Content.ReadAsStringAsync()).Trim();
+            string[] parts = answer.Split('\t');
+            if (parts.Length >= 2 && parts[0] == "no")
+                throw new InvalidOperationException(parts[1]);
+            if (parts.Length < 4 || parts[0] != "ok" || !parts[1].All(Uri.IsHexDigit) || !LobbyAccounts.ValidName(parts[2]))
+                throw new InvalidOperationException($"{server} sent a broken answer.");
+
+            Uri link = new Uri($"wss://{server}{info.Game}");
+            if (!await LobbyTunnel.ReachableAsync(link))
+                throw new InvalidOperationException($"{server} let you in, but its game link didn't answer. Try again in a minute.");
+            m_tunnel?.Dispose();
+            m_tunnel = new LobbyTunnel(link);
+            int port = m_tunnel.Start();
+
+            string world = new string(parts[3].Where(c => !char.IsControl(c)).Take(40).ToArray());
+            JoinedAddress = $"127.0.0.1:{port}";
+            JoinedLobby = world.Length > 0 ? world : info.Name;
+            Log.Write($"Joined the server {server} as {parts[2]}");
+            // The game ignores case in passwords; its login expects capitals.
+            return $"joined\t{JoinedAddress}\t{parts[1]}\t{parts[2]}\t{password.ToUpperInvariant()}\t{JoinedLobby}\tserver\n";
+        }
+
+        // The Join tab's Sign up button: the server's sign-up page in the browser.
+        public async Task<string> OpenSignUpAsync(string code)
+        {
+            string server = ServerAddress(code);
+            if (server == null)
+                throw new InvalidOperationException("Type the server's address first (like play.example.com).");
+            ServerInfo info = await FetchServerInfoAsync(server);
+            if (info == null)
+                throw new InvalidOperationException($"{server} isn't a Wild Cards server.");
+            Process.Start(new ProcessStartInfo($"https://{server}{info.SignUp}") { UseShellExecute = true });
+            return "ok\n";
         }
 
         // This PC's secret: friends' worlds see only HMACs of it.

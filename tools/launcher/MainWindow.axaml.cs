@@ -81,6 +81,8 @@ namespace HordesOfAzeroth.Launcher
             m_accountSync = new AccountSync(m_server, m_folder);
             m_saves = new SaveBackups(m_folder, m_server, m_installer, m_settings);
             StartLobby();
+            SetUpServerMode();
+            StartHiddenForServer();
             WatchMenuClosing(AccountMenu, LanguageMenu, OptionsMenu);
             Opened += OnOpened;
             Closing += OnClosing;
@@ -100,10 +102,15 @@ namespace HordesOfAzeroth.Launcher
             ShowLanguage();
             ShowAccount();
             CreateTray();
+            HideAfterServerStart();
 
             m_latest = m_updates.LoadCached();
             ShowNotes(m_latest?.Notes);
             RefreshState();
+            if (m_settings.ServerMode || Program.StartedForServer)
+                await StartServerModeAsync(false);
+            if (ServerOnly)
+                return;
 
             m_updateTimer.Interval = UpdateInterval;
             m_updateTimer.Tick += async (s, a) => await CheckForUpdatesAsync(false);
@@ -235,7 +242,9 @@ namespace HordesOfAzeroth.Launcher
             m_trayOpen.Click += (s, e) => ShowFromTray();
             m_trayQuit = new NativeMenuItem(Loc.T("Quit"));
             m_trayQuit.Click += (s, e) => QuitFromTray();
-            menu.Items.Add(m_trayOpen);
+            AddServerTrayItems(menu);
+            if (!ServerOnly)
+                menu.Items.Add(m_trayOpen);
             menu.Items.Add(m_trayQuit);
             m_tray = new TrayIcon
             {
@@ -250,7 +259,7 @@ namespace HordesOfAzeroth.Launcher
 
         public void ShowFromTray()
         {
-            if (m_shuttingDown || m_closed)
+            if (m_shuttingDown || m_closed || ServerOnly)
                 return;
             Show();
             if (WindowState == WindowState.Minimized)
@@ -274,6 +283,16 @@ namespace HordesOfAzeroth.Launcher
                 await Dialog.TellAsync(this, Loc.T("Close the game first. The launcher keeps the game's server running until then."));
                 return;
             }
+            if (m_serverRunning && !ServerOnly)
+            {
+                ShowFromTray();
+                int online = m_lobby?.Host.ConnectedCount ?? 0;
+                string question = online > 0
+                    ? Loc.T("Quit and stop the server? {0} friends are playing on it and will be sent home.", online)
+                    : Loc.T("Quit and stop the server? Friends can't join until you start it again.");
+                if (!await Dialog.AskAsync(this, question))
+                    return;
+            }
             m_quitting = true;
             Close();
         }
@@ -285,6 +304,13 @@ namespace HordesOfAzeroth.Launcher
             if (m_quitting)
             {
                 Shutdown();
+                return;
+            }
+            if (m_serverRunning)
+            {
+                // The server keeps running in the tray; Quit there stops it.
+                e.Cancel = true;
+                TuckAway();
                 return;
             }
             if (m_state == LauncherState.Starting || m_state == LauncherState.Playing || m_state == LauncherState.Stopping)
@@ -321,7 +347,8 @@ namespace HordesOfAzeroth.Launcher
                 {
                     Root = m_folder.Root,
                     DbPort = DatabasePorts.Saved(m_folder),
-                    Secret = WildCards.Agent.LobbyService.NewSecret(),
+                    Secret = DevelopmentSecret() ?? WildCards.Agent.LobbyService.NewSecret(),
+                    ApiPortFallback = true,
                 });
                 m_lobby.Start();
                 m_game.LobbySecret = m_lobby.Secret;
@@ -339,14 +366,30 @@ namespace HordesOfAzeroth.Launcher
             if (m_shuttingDown)
                 return;
             m_shuttingDown = true;
+            m_serverWatch.Stop();
             try
             {
-                m_lobby?.StopAsync().Wait(TimeSpan.FromSeconds(5));
+                WildCards.Agent.LobbyService lobby = m_lobby;
+                if (lobby != null)
+                    Task.Run(() => lobby.StopAsync()).Wait(TimeSpan.FromSeconds(10));
             }
             catch (Exception e) when (!(e is OutOfMemoryException))
             {
                 LauncherLog.Write(m_folder, "Stopping the lobby: " + e.Message);
             }
+            if (m_serverRunning && !m_game.IsRunning)
+            {
+                // Server mode kept the world running; it stops with the launcher.
+                try
+                {
+                    Task.Run(() => m_server.StopAsync()).Wait(TimeSpan.FromSeconds(60));
+                }
+                catch (Exception e) when (!(e is OutOfMemoryException))
+                {
+                    LauncherLog.Write(m_folder, "Stopping the server: " + e.Message);
+                }
+            }
+            m_serverRunning = false;
             m_lobby = null;
             m_updateTimer.Stop();
             m_background?.Cancel();
@@ -1130,7 +1173,8 @@ namespace HordesOfAzeroth.Launcher
             }
             catch (Exception e) when (!(e is OutOfMemoryException))
             {
-                await m_server.StopAsync();
+                if (!m_serverRunning)
+                    await m_server.StopAsync();
                 m_state = LauncherState.Ready;
                 RefreshState();
                 ShowProblem(Loc.T("The game couldn't start"), e.Message);
@@ -1192,7 +1236,8 @@ namespace HordesOfAzeroth.Launcher
                 return;
             try
             {
-                await m_lobby.Host.CloseAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                if (!m_lobby.Host.ServerMode)
+                    await m_lobby.Host.CloseAsync().WaitAsync(TimeSpan.FromSeconds(10));
                 m_lobby.Join.Leave();
             }
             catch (Exception e) when (!(e is OutOfMemoryException))
@@ -1203,7 +1248,9 @@ namespace HordesOfAzeroth.Launcher
 
         async Task WatchRunningGameAsync()
         {
-            SetState(LauncherState.Playing, Loc.T("Playing"), Loc.T("the game's server stops when you close the game"));
+            SetState(LauncherState.Playing, Loc.T("Playing"), m_serverRunning
+                ? Loc.T("your server keeps running when you close the game")
+                : Loc.T("the game's server stops when you close the game"));
             if (m_settings.KeepInTray)
                 TuckAway();
             bool hungBeforeWindow;
@@ -1217,12 +1264,13 @@ namespace HordesOfAzeroth.Launcher
                 hungBeforeWindow = await windowWatch;
             }
             ShowFromTray();
-            SetState(LauncherState.Stopping, Loc.T("Closing"), Loc.T("saving and stopping the game's server"));
+            SetState(LauncherState.Stopping, Loc.T("Closing"), m_serverRunning ? Loc.T("your server keeps running") : Loc.T("saving and stopping the game's server"));
             await LeaveCoopGamesAsync();
             await CountCharactersAsync();
             try
             {
-                await m_server.StopAsync();
+                if (!m_serverRunning)
+                    await m_server.StopAsync();
             }
             catch (Exception error) when (error is ObjectDisposedException || error is IOException || error is System.ComponentModel.Win32Exception)
             {
@@ -1415,6 +1463,7 @@ namespace HordesOfAzeroth.Launcher
                 m_trayOpen.Header = Loc.T("Open launcher");
                 m_trayQuit.Header = Loc.T("Quit");
                 m_tray.ToolTipText = Loc.T("Wild Cards of Azeroth");
+                ShowServerState();
             }
             if (m_state != LauncherState.Installing)
                 ShowNotePage();
@@ -1425,6 +1474,7 @@ namespace HordesOfAzeroth.Launcher
 
         void OptionsMenu_Opened(object sender, RoutedEventArgs e)
         {
+            ShowServerMenuItems();
             TrayItem.IsVisible = Platform.HasTray;
             TrayItem.IsChecked = m_settings.KeepInTray;
             BuildItem.IsChecked = m_settings.BuildWhilePlaying;

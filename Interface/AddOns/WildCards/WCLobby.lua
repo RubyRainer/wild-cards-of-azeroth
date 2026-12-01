@@ -70,7 +70,7 @@ end)
 -- The window (shared with the GM tabs)
 -- ---------------------------------------------------------------------------
 
-local window = UI.Window("WildCardsLobbyFrame", 660, 520, "Wild Cards Lobby")
+local window = UI.Window("WildCardsLobbyFrame", 760, 560, "Wild Cards Lobby")
 local tabs = UI.Tabs(window)
 WC.LobbyWindow, WC.LobbyTabs = window, tabs
 
@@ -168,7 +168,7 @@ for index = 1, MAX_ROWS do
     row.name:SetWidth(240)
     row.cohost = UI.Button(row, "Co-host", 110, function()
         local parent = this:GetParent()
-        WC.LobbyHostAction("cohost", parent.id, parent.isCohost and "0" or "1")
+        WC.LobbyCoHostPicker(parent)
     end)
     row.cohost:SetPoint("RIGHT", row, "RIGHT", -2, 0)
     row.ban = UI.Button(row, "Ban", 70, function()
@@ -189,25 +189,36 @@ local function ShowHostState(lines)
             state.hosting = f[2] == "1"
             state.connected = tonumber(f[3]) or 0
             state.max = tonumber(f[4]) or 10
+            state.server = f[7] == "server"
         elseif f[1] == "code" then
             tinsert(state.codes, { kind = f[2], code = f[3], address = f[4] })
         elseif f[1] == "note" then
             tinsert(state.notes, f[2])
         elseif f[1] == "player" then
-            tinsert(state.players, { id = f[2], name = f[3], online = f[4] == "1", cohost = f[5] == "1", banned = f[6] == "1" })
+            tinsert(state.players, { id = f[2], name = f[3], online = f[4] == "1", cohost = f[5] == "1", banned = f[6] == "1", tabs = f[7] or "" })
         end
     end
     lobby.host = state
 
-    host.toggle:SetText(state.hosting and "Stop hosting" or "Start hosting")
-    if state.hosting then
+    host.toggle:SetText(state.server and "Server running" or (state.hosting and "Stop hosting" or "Start hosting"))
+    if state.server then host.toggle:Disable() else host.toggle:Enable() end
+    for _, part in ipairs({ host.passwordLabel, host.password, host.maxLabel, host.max }) do
+        if state.server then part:Hide() else part:Show() end
+    end
+    host.heading:SetText(state.server and "Your world is a server" or "Open your world to friends")
+    host.codesHeading:SetText(state.server and "Server address" or "Lobby codes")
+    host.playersHeading:SetText(state.server and "Players on your server" or "Players in your world")
+    if state.server then
+        host.lamp:SetVertexColor(0.3, 1, 0.3)
+        host.lampText:SetText("Online:  " .. state.connected .. " / " .. state.max .. " friends")
+    elseif state.hosting then
         host.lamp:SetVertexColor(0.3, 1, 0.3)
         host.lampText:SetText("Hosting:  " .. (state.connected + 1) .. " / " .. state.max .. " players")
     else
         host.lamp:SetVertexColor(0.5, 0.45, 0.4)
         host.lampText:SetText("|cff999999Not hosting|r")
     end
-    local kinds = { internet = "Internet", vpn = "VPN", lan = "Same home" }
+    local kinds = { internet = "Internet", vpn = "VPN", lan = "Same home", server = "Address" }
     for index = 1, 3 do
         local row, code = host.codeRows[index], state.codes[index]
         if state.hosting and code then
@@ -227,14 +238,14 @@ local function ShowHostState(lines)
     for index = 1, MAX_ROWS do
         local row, player = host.rows[index], state.players[index]
         if player then
-            row.id, row.banned, row.isCohost = player.id, player.banned, player.cohost
+            row.id, row.banned, row.isCohost, row.tabs, row.playerName = player.id, player.banned, player.cohost, player.tabs, player.name
             if player.banned then row.dot:SetVertexColor(1, 0.25, 0.2)
             elseif player.online then row.dot:SetVertexColor(0.3, 1, 0.3)
             else row.dot:SetVertexColor(0.45, 0.45, 0.45) end
             row.name:SetText((player.banned and "|cffff6060" or (player.online and "|cffffffff" or "|cff999999")) .. player.name .. "|r"
                 .. (player.cohost and "  |cffffd100[Co-host]|r" or "") .. (player.banned and "  |cffff6060banned|r" or ""))
             row.ban:SetText(player.banned and "Unban" or "Ban")
-            row.cohost:SetText(player.cohost and "Not co-host" or "Co-host")
+            row.cohost:SetText(player.cohost and "Co-host..." or "Co-host")
             if player.online then row.kick:Enable() else row.kick:Disable() end
             row:Show()
         else
@@ -256,15 +267,15 @@ function lobby.Refresh()
     end)
 end
 
-function WC.LobbyHostAction(action, id, on)
-    Call("POST", "/host/" .. action, { id = id, on = on }, function(lines, problem)
+function WC.LobbyHostAction(action, id, on, tabs)
+    Call("POST", "/host/" .. action, { id = id, on = on, tabs = tabs }, function(lines, problem)
         if problem then
             Problem(problem)
             return
         end
         ShowHostState(lines)
         local done = { kick = "Kicked.", ban = "Banned: they can't rejoin this world.", unban = "Unbanned.",
-            cohost = on == "1" and "Co-host: they get GM powers in your world after their next login." or "No longer a co-host." }
+            cohost = on == "1" and "Co-host saved: they get the GM Menu after their next login." or "No longer a co-host." }
         Good(done[action] or "")
     end)
 end
@@ -290,38 +301,116 @@ host.toggle:SetScript("OnClick", function()
 end)
 
 -- ---------------------------------------------------------------------------
+-- Co-host: which GM Menu tabs they get
+-- ---------------------------------------------------------------------------
+
+local COHOST_TABS = {
+    { "players", "Players" }, { "teleport", "Teleport" }, { "items", "Items & gold" },
+    { "cards", "Cards" }, { "world", "World" }, { "advanced", "Advanced commands" },
+}
+
+local picker = CreateFrame("Frame", nil, window)
+picker:SetWidth(320)
+picker:SetHeight(292)
+picker:SetPoint("CENTER", window, "CENTER", 0, 0)
+picker:SetFrameStrata("DIALOG")
+picker:EnableMouse(true)
+picker:SetBackdrop({
+    bgFile = UI.WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 },
+})
+picker:SetBackdropColor(0.06, 0.045, 0.035, 0.97)
+picker:SetBackdropBorderColor(0.85, 0.68, 0.32, 1)
+picker:Hide()
+picker.title = picker:CreateFontString(nil, "OVERLAY")
+UI.Font(picker.title, 16, true)
+picker.title:SetTextColor(1, 0.86, 0.45)
+picker.title:SetPoint("TOPLEFT", picker, "TOPLEFT", 16, -14)
+picker.hint = UI.Label(picker, "They get the GM Menu with the tabs you tick. They see the change at their next login.", "GameFontHighlightSmall")
+picker.hint:SetPoint("TOPLEFT", picker.title, "BOTTOMLEFT", 0, -6)
+picker.hint:SetWidth(288)
+picker.ticks = {}
+for index, tab in ipairs(COHOST_TABS) do
+    local tick = CreateFrame("CheckButton", "WildCardsCoHostTab" .. index, picker, "UICheckButtonTemplate")
+    tick:SetWidth(24)
+    tick:SetHeight(24)
+    tick:SetPoint("TOPLEFT", picker, "TOPLEFT", 16 + mod(index - 1, 2) * 148, -74 - floor((index - 1) / 2) * 28)
+    getglobal("WildCardsCoHostTab" .. index .. "Text"):SetText(tab[2])
+    tick.key = tab[1]
+    picker.ticks[index] = tick
+end
+picker.save = UI.Button(picker, "Make co-host", 136, function()
+    local chosen = {}
+    for _, tick in ipairs(picker.ticks) do
+        if tick:GetChecked() then tinsert(chosen, tick.key) end
+    end
+    picker:Hide()
+    WC.LobbyHostAction("cohost", picker.id, "1", table.concat(chosen, ","))
+end, 26)
+picker.save:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", 16, 46)
+picker.remove = UI.Button(picker, "Not a co-host", 136, function()
+    picker:Hide()
+    WC.LobbyHostAction("cohost", picker.id, "0")
+end, 26)
+picker.remove:SetPoint("LEFT", picker.save, "RIGHT", 8, 0)
+picker.cancel = UI.Button(picker, "Cancel", 100, function() picker:Hide() end, 24)
+picker.cancel:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", 16, 14)
+
+function WC.LobbyCoHostPicker(row)
+    picker.id = row.id
+    picker.title:SetText((row.isCohost and "Co-host: " or "Make co-host: ") .. (row.playerName or ""))
+    local current = "," .. (row.tabs or "") .. ","
+    for _, tick in ipairs(picker.ticks) do
+        tick:SetChecked((not row.isCohost or row.tabs == "" or not row.tabs) and 1 or (strfind(current, "," .. tick.key .. ",", 1, true) and 1 or nil))
+    end
+    picker.save:SetText(row.isCohost and "Save" or "Make co-host")
+    if row.isCohost then picker.remove:Show() else picker.remove:Hide() end
+    picker:Show()
+end
+
+-- ---------------------------------------------------------------------------
 -- Join
 -- ---------------------------------------------------------------------------
 
 local joinPage = tabs:Add("join", "Join", function() lobby.JoinedView() end)
 local join = {}
 
-join.heading = UI.Heading(joinPage, "Play in a friend's world", 596)
+join.heading = UI.Heading(joinPage, "Play in a friend's world, or on a server", 596)
 join.heading:SetPoint("TOPLEFT", joinPage, "TOPLEFT", 2, -4)
 
-join.codeLabel = UI.Label(joinPage, "Lobby code (or address)", "GameFontHighlightSmall")
+join.codeLabel = UI.Label(joinPage, "Lobby code, or a server's address (like play.example.com)", "GameFontHighlightSmall")
 join.codeLabel:SetPoint("TOPLEFT", join.heading, "BOTTOMLEFT", 0, -16)
 join.code = UI.EditBox(joinPage, 420)
 join.code:SetPoint("TOPLEFT", join.codeLabel, "BOTTOMLEFT", 0, -4)
+join.signUp = UI.Button(joinPage, "Sign up", 110, nil, 24)
+join.signUp:SetPoint("LEFT", join.code, "RIGHT", 8, 0)
 
-join.passwordLabel = UI.Label(joinPage, "Lobby password (if they set one)", "GameFontHighlightSmall")
-join.passwordLabel:SetPoint("TOPLEFT", join.code, "BOTTOMLEFT", 0, -12)
+join.accountLabel = UI.Label(joinPage, "Account name (servers only)", "GameFontHighlightSmall")
+join.accountLabel:SetPoint("TOPLEFT", join.code, "BOTTOMLEFT", 0, -12)
+join.account = UI.EditBox(joinPage, 200)
+join.account:SetPoint("TOPLEFT", join.accountLabel, "BOTTOMLEFT", 0, -4)
+
+join.passwordLabel = UI.Label(joinPage, "Password (your account's, or the lobby's)", "GameFontHighlightSmall")
+join.passwordLabel:SetPoint("LEFT", join.accountLabel, "LEFT", 216, 0)
 join.password = UI.EditBox(joinPage, 200)
 join.password:SetPoint("TOPLEFT", join.passwordLabel, "BOTTOMLEFT", 0, -4)
+if join.password.SetPassword then join.password:SetPassword(1) end
 
-join.button = UI.Button(joinPage, "Join their world", 170, nil, 28)
-join.button:SetPoint("TOPLEFT", join.password, "BOTTOMLEFT", 0, -14)
+join.button = UI.Button(joinPage, "Join", 170, nil, 28)
+join.button:SetPoint("TOPLEFT", join.account, "BOTTOMLEFT", 0, -14)
 
 join.helpBox = UI.Inset(joinPage)
 join.helpBox:SetPoint("TOPLEFT", join.button, "BOTTOMLEFT", 0, -20)
 join.helpBox:SetPoint("RIGHT", joinPage, "RIGHT", 0, 0)
-join.helpBox:SetHeight(92)
+join.helpBox:SetHeight(104)
 join.helpIcon = join.helpBox:CreateTexture(nil, "ARTWORK")
 join.helpIcon:SetTexture("Interface\\Icons\\INV_Misc_Note_01")
 join.helpIcon:SetWidth(36)
 join.helpIcon:SetHeight(36)
 join.helpIcon:SetPoint("TOPLEFT", join.helpBox, "TOPLEFT", 12, -12)
-join.help = UI.Label(join.helpBox, "You'll log out and arrive at your friend's character screen. Characters you make there live in their world, and are still there the next time they host. Come back to this tab and click Leave to go home.", "GameFontHighlightSmall")
+join.help = UI.Label(join.helpBox, "A friend's world: type their lobby code (and their lobby password, if they set one). "
+    .. "A server: type its address, your account name and your password. No account yet? Type the address and click Sign up.\n\n"
+    .. "You'll log out and arrive at the character screen there. Characters you make stay in that world. Come back to this tab and click Leave to go home.", "GameFontHighlightSmall")
 join.help:SetPoint("TOPLEFT", join.helpIcon, "TOPRIGHT", 12, 0)
 join.help:SetWidth(520)
 
@@ -335,11 +424,15 @@ join.leave:SetPoint("TOPLEFT", join.joinedText, "BOTTOMLEFT", 0, -18)
 function lobby.JoinedView()
     local gate = Available() and WC_Lobby_GetGate() or nil
     local joined = gate ~= nil
-    for _, part in ipairs({ join.codeLabel, join.code, join.passwordLabel, join.password, join.button, join.helpBox }) do
+    for _, part in ipairs({ join.codeLabel, join.code, join.signUp, join.accountLabel, join.account, join.passwordLabel, join.password, join.button, join.helpBox }) do
         if joined then part:Hide() else part:Show() end
     end
     if joined then
-        join.joinedText:SetText("You're playing in " .. (lobby.joinedName or "a friend") .. "'s world.")
+        if WildCardsDB.joinedServer then
+            join.joinedText:SetText("You're playing on " .. (lobby.joinedName or "a server") .. ".")
+        else
+            join.joinedText:SetText("You're playing in " .. (lobby.joinedName or "a friend") .. "'s world.")
+        end
         join.joinedText:Show()
         join.leave:Show()
     else
@@ -359,22 +452,44 @@ join.button:SetScript("OnClick", function()
     PlaySound("igMainMenuOptionCheckBoxOn")
     local code = join.code:GetText()
     if code == "" then
-        Problem("Enter the lobby code your friend gave you.")
+        Problem("Enter your friend's lobby code, or the server's address.")
         return
     end
+    WildCardsDB.lastJoinCode = code
+    WildCardsDB.lastJoinAccount = join.account:GetText()
     join.button:Disable()
-    Status("Asking your friend's world to let you in...")
-    Call("POST", "/join", { code = code, password = join.password:GetText(), name = UnitName("player") }, function(lines, problem)
+    Status("Asking to be let in...")
+    Call("POST", "/join", { code = code, password = join.password:GetText(), name = UnitName("player"), account = join.account:GetText() }, function(lines, problem)
         join.button:Enable()
         local f = lines and lines[1]
         if problem or not f or f[1] ~= "joined" then
             Problem(problem or "Couldn't join.")
             return
         end
+        local server = f[7] == "server"
         lobby.joinedName = f[6]
         WildCardsDB.joinedName = f[6]
+        WildCardsDB.joinedServer = server or nil
         WC_Lobby_SetGate(f[2], f[3], f[4], f[5])
-        SwitchWorlds("Joining " .. (f[6] or "your friend") .. "'s world...")
+        if server then
+            SwitchWorlds("Joining " .. (f[6] or "the server") .. "...")
+        else
+            SwitchWorlds("Joining " .. (f[6] or "your friend") .. "'s world...")
+        end
+    end)
+end)
+
+join.signUp:SetScript("OnClick", function()
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    local code = join.code:GetText()
+    if code == "" or not strfind(code, "%.") then
+        Problem("Type the server's address first (like play.example.com), then click Sign up.")
+        return
+    end
+    Status("Opening the sign-up page in your browser...")
+    Call("POST", "/join/signup", { code = code }, function(lines, problem)
+        if problem then Problem(problem) return end
+        Good("The sign-up page is open in your browser. Come back here once the host has let you in.")
     end)
 end)
 
@@ -384,6 +499,7 @@ join.leave:SetScript("OnClick", function()
     WC_Lobby_SetGate(nil)
     lobby.joinedName = nil
     WildCardsDB.joinedName = nil
+    WildCardsDB.joinedServer = nil
     SwitchWorlds("Going back to your own world...")
 end)
 
@@ -400,6 +516,8 @@ window.unavailable:Hide()
 window:SetScript("OnShow", function()
     PlaySound("igCharacterInfoOpen")
     lobby.joinedName = lobby.joinedName or WildCardsDB.joinedName
+    if join.code:GetText() == "" and WildCardsDB.lastJoinCode then join.code:SetText(WildCardsDB.lastJoinCode) end
+    if join.account:GetText() == "" and WildCardsDB.lastJoinAccount then join.account:SetText(WildCardsDB.lastJoinAccount) end
     if not Available() then
         window.unavailable:Show()
         hostPage:Hide()

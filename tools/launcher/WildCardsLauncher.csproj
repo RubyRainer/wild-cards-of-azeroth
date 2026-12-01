@@ -15,7 +15,7 @@
     <AssemblyName>WildCardsLauncher</AssemblyName>
     <RootNamespace>HordesOfAzeroth.Launcher</RootNamespace>
     <Product>Wild Cards of Azeroth</Product>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
@@ -73,6 +73,8 @@
     <!-- The Wild Cards lobby (tools\agent), run inside the launcher. -->
     <Compile Include="..\agent\Lobby*.cs;..\agent\AgentShared.cs" LinkBase="Lobby" />
     <AvaloniaResource Include="art\background.jpg" />
+    <!-- The server website's header art (tools\agent\LobbyServer.cs). -->
+    <EmbeddedResource Include="art\background.jpg" LogicalName="WildCards.background.jpg" />
     <AvaloniaResource Include="art\icon.ico" />
     <AvaloniaResource Include="art\icon.png" />
   </ItemGroup>

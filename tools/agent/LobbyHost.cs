@@ -30,13 +30,22 @@ namespace WildCards.Agent
         public const int MaxPlayersLimit = 10;
         static readonly TimeSpan JoinLineTimeout = TimeSpan.FromSeconds(15);
 
-        sealed class Guest
+        public sealed class Guest
         {
             public string Name { get; set; } = "";
             public string Account { get; set; } = "";
             public bool CoHost { get; set; }
+            // The GM Menu tabs a co-host may use (comma list); see AllTabs.
+            public string Tabs { get; set; } = "";
             public DateTime LastJoin { get; set; }
         }
+
+        // A co-host gets all of these unless the host unticks some.
+        public const string AllTabs = "players,teleport,items,cards,world,advanced";
+
+        // Identities of a server's accounts (sign-ups) are "ACCT-<account>";
+        // lobby-code friends' are hex HMACs.
+        public static string AccountIdentity(string account) => "ACCT-" + account.ToUpperInvariant();
 
         sealed class State
         {
@@ -68,12 +77,160 @@ namespace WildCards.Agent
 
         public bool Hosting => m_gate != null;
 
+        // The world runs as a server (LobbyServer): the gate stays open, friends
+        // join with the server's address and an account they signed up for.
+        public bool ServerMode { get; private set; }
+        string m_serverAddress = "";
+        int m_serverMax = MaxPlayersLimit;
+
+        public LobbyAccounts Accounts => m_accounts;
+
+        public int ConnectedCount => m_gate?.ConnectedCount ?? 0;
+
         byte[] HostIdBytes => Convert.FromHexString(m_state.HostId);
+
+        // ---- Server mode ---------------------------------------------------
+
+        public async Task OpenServerAsync(string address, int maxPlayers, string name)
+        {
+            await m_lock.WaitAsync();
+            try
+            {
+                ServerMode = true;
+                m_serverAddress = address;
+                m_serverMax = Math.Clamp(maxPlayers, 2, 100);
+                m_lobbyName = string.IsNullOrWhiteSpace(name) ? address : name.Trim();
+                if (m_gate == null)
+                {
+                    LobbyGate gate = new LobbyGate { Hello = HelloAsync };
+                    try
+                    {
+                        gate.Start(m_options.GatePort);
+                    }
+                    catch (SocketException error)
+                    {
+                        gate.Dispose();
+                        ServerMode = false;
+                        throw new InvalidOperationException($"Couldn't open the gate (port {m_options.GatePort}): {error.Message}");
+                    }
+                    m_gate = gate;
+                }
+                m_codes.Clear();
+                m_codes.Add(("server", address, "https://" + address));
+                m_notes.Clear();
+                m_notes.Add($"Your world is a server at {address}. Friends sign up at https://{address}/signup and you let them in on your admin page (the tray icon: Open admin page).");
+                Log.Write($"Server mode: {address}, up to {m_serverMax} players, gate port {m_options.GatePort}");
+            }
+            finally
+            {
+                m_lock.Release();
+            }
+        }
+
+        public int ServerMax
+        {
+            get => m_serverMax;
+            set => m_serverMax = Math.Clamp(value, 2, 100);
+        }
+
+        // A server account's join (LobbyServer checked its password and that the
+        // host let it in): its gate pass, or the reason it can't come in.
+        public async Task<(string Token, string Refusal)> AdmitAccountAsync(string account, string characterName)
+        {
+            string identity = AccountIdentity(account);
+            await m_lock.WaitAsync();
+            try
+            {
+                if (m_gate == null || !ServerMode)
+                    return (null, "The server isn't running right now.");
+                if (m_state.Bans.Contains(identity))
+                    return (null, "The host has banned you from this world.");
+                if (!m_gate.IsConnected(identity) && m_gate.ConnectedCount >= m_serverMax)
+                    return (null, "The server is full. Try again in a while.");
+                if (!m_state.Guests.TryGetValue(identity, out Guest guest))
+                    m_state.Guests[identity] = guest = new Guest();
+                guest.Name = account.ToUpperInvariant();
+                guest.Account = account.ToUpperInvariant();
+                guest.LastJoin = DateTime.UtcNow;
+                await m_accounts.SetGmLevelAsync(guest.Account, guest.CoHost ? 4 : 0);
+                SaveState();
+            }
+            finally
+            {
+                m_lock.Release();
+            }
+            string token = m_gate.Allow(account.ToUpperInvariant(), identity);
+            Log.Write($"{account} joined the server{(string.IsNullOrEmpty(characterName) ? "" : " (" + characterName + ")")}");
+            return (token, null);
+        }
+
+        // A lobby friend's characters handed to a server account (the admin page's
+        // "give them the characters of"): the guest entry moves with them.
+        public async Task MoveGuestAsync(string fromIdentity, string toAccount)
+        {
+            await m_lock.WaitAsync();
+            try
+            {
+                if (!m_state.Guests.Remove(fromIdentity, out Guest old))
+                    return;
+                m_gate?.Remove(fromIdentity);
+                old.Name = toAccount.ToUpperInvariant();
+                old.Account = toAccount.ToUpperInvariant();
+                m_state.Guests[AccountIdentity(toAccount)] = old;
+                SaveState();
+            }
+            finally
+            {
+                m_lock.Release();
+            }
+        }
+
+        public async Task ForgetGuestAsync(string identity)
+        {
+            await m_lock.WaitAsync();
+            try
+            {
+                m_gate?.Remove(identity);
+                if (m_state.Guests.Remove(identity))
+                    SaveState();
+            }
+            finally
+            {
+                m_lock.Release();
+            }
+        }
+
+        public sealed class GuestView
+        {
+            public string Identity, Name, Account, Tabs;
+            public bool CoHost, Banned, Connected;
+            public DateTime LastJoin;
+        }
+
+        public async Task<List<GuestView>> GuestsAsync()
+        {
+            await m_lock.WaitAsync();
+            try
+            {
+                return m_state.Guests.Select(g => new GuestView
+                {
+                    Identity = g.Key, Name = g.Value.Name, Account = g.Value.Account, Tabs = g.Value.Tabs,
+                    CoHost = g.Value.CoHost, Banned = m_state.Bans.Contains(g.Key),
+                    Connected = m_gate?.IsConnected(g.Key) ?? false, LastJoin = g.Value.LastJoin,
+                }).ToList();
+            }
+            finally
+            {
+                m_lock.Release();
+            }
+        }
 
         // ---- Hosting -------------------------------------------------------
 
         public async Task<string> OpenAsync(string password, int maxPlayers, string lobbyName)
         {
+            if (ServerMode)
+                return await DescribeAsync();
             await m_lock.WaitAsync();
             try
             {
@@ -112,8 +269,11 @@ namespace WildCards.Agent
             }
         }
 
-        public async Task CloseAsync()
+        // A server's gate closes only when the server stops (stoppingServer).
+        public async Task CloseAsync(bool stoppingServer = false)
         {
+            if (ServerMode && !stoppingServer)
+                throw new InvalidOperationException("Your world is running as a server. Stop it from the Wild Cards tray icon.");
             await m_lock.WaitAsync();
             try
             {
@@ -123,6 +283,12 @@ namespace WildCards.Agent
                 m_gate = null;
                 m_codes.Clear();
                 m_notes.Clear();
+                if (ServerMode)
+                {
+                    ServerMode = false;
+                    Log.Write("Server stopped");
+                    return;
+                }
                 await m_ports.CloseAsync();
                 Log.Write("Stopped hosting");
             }
@@ -184,6 +350,11 @@ namespace WildCards.Agent
             if (m_gate == null)
             {
                 await LobbyGate.WriteAsync(stream, "WCA1 NO The host isn't hosting right now.\n");
+                return;
+            }
+            if (ServerMode)
+            {
+                await LobbyGate.WriteAsync(stream, $"WCA1 NO This world is a server now. Sign up at https://{m_serverAddress}/signup, then join with {m_serverAddress} and your account.\n");
                 return;
             }
             string nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -292,7 +463,9 @@ namespace WildCards.Agent
             return await DescribeAsync();
         }
 
-        public async Task<string> CoHostAsync(string identity, bool on)
+        // tabs: the GM Menu tabs they may use (null keeps what they had, or all
+        // of them for a new co-host).
+        public async Task<string> CoHostAsync(string identity, bool on, string tabs = null)
         {
             identity = (identity ?? "").ToUpperInvariant();
             await m_lock.WaitAsync();
@@ -301,7 +474,12 @@ namespace WildCards.Agent
                 if (!m_state.Guests.TryGetValue(identity, out Guest guest))
                     throw new InvalidOperationException("That player hasn't joined this world.");
                 guest.CoHost = on;
+                if (tabs != null)
+                    guest.Tabs = CleanTabs(tabs);
+                else if (on && string.IsNullOrEmpty(guest.Tabs))
+                    guest.Tabs = AllTabs;
                 await m_accounts.SetGmLevelAsync(guest.Account, on ? 4 : 0);
+                await m_accounts.SetCoHostTabsAsync(guest.Account, on ? guest.Tabs : null);
                 SaveState();
             }
             finally
@@ -311,6 +489,10 @@ namespace WildCards.Agent
             Log.Write($"{NameOf(identity)} is {(on ? "now a co-host" : "no longer a co-host")}");
             return await DescribeAsync();
         }
+
+        static string CleanTabs(string tabs) =>
+            string.Join(",", (tabs ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(t => t.ToLowerInvariant()).Where(t => AllTabs.Split(',').Contains(t)).Distinct());
 
         public async Task<string> DescribeAsync()
         {
@@ -325,15 +507,16 @@ namespace WildCards.Agent
             }
         }
 
-        // host  <hosting> <connected> <max> <password set> <lobby name>
+        // host  <hosting> <connected> <max> <password set> <lobby name> <server|lobby>
         // code  <internet|vpn|lan> <code> <address>
         // note  <text>
-        // player <identity> <name> <connected> <co-host> <banned>
+        // player <identity> <name> <connected> <co-host> <banned> <tabs>
         string Describe()
         {
             StringBuilder text = new StringBuilder();
             int connected = m_gate?.ConnectedCount ?? 0;
-            text.Append($"host\t{(Hosting ? 1 : 0)}\t{connected}\t{m_state.MaxPlayers}\t{(m_state.Password.Length > 0 ? 1 : 0)}\t{m_lobbyName}\n");
+            int max = ServerMode ? m_serverMax : m_state.MaxPlayers;
+            text.Append($"host\t{(Hosting ? 1 : 0)}\t{connected}\t{max}\t{(m_state.Password.Length > 0 ? 1 : 0)}\t{m_lobbyName}\t{(ServerMode ? "server" : "lobby")}\n");
             foreach ((string kind, string code, string address) in m_codes)
                 text.Append($"code\t{kind}\t{code}\t{address}\n");
             foreach (string note in m_notes)
@@ -341,7 +524,7 @@ namespace WildCards.Agent
             foreach (KeyValuePair<string, Guest> guest in m_state.Guests.OrderByDescending(g => g.Value.LastJoin).Take(30))
             {
                 bool online = m_gate?.IsConnected(guest.Key) ?? false;
-                text.Append($"player\t{guest.Key}\t{guest.Value.Name}\t{(online ? 1 : 0)}\t{(guest.Value.CoHost ? 1 : 0)}\t{(m_state.Bans.Contains(guest.Key) ? 1 : 0)}\n");
+                text.Append($"player\t{guest.Key}\t{guest.Value.Name}\t{(online ? 1 : 0)}\t{(guest.Value.CoHost ? 1 : 0)}\t{(m_state.Bans.Contains(guest.Key) ? 1 : 0)}\t{guest.Value.Tabs}\n");
             }
             return text.ToString();
         }

@@ -1,9 +1,6 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -20,14 +17,12 @@ namespace WildCards.Agent
     //   POST /host/close
     //   POST /host/kick    id
     //   POST /host/ban     id      /host/unban id
-    //   POST /host/cohost  id on
-    //   POST /join         code password name     -> joined <address> <token> <user> <password> <lobby>
+    //   POST /host/cohost  id on [tabs]
+    //   POST /join         code password name [account]  -> joined <address> <token> <user> <password> <lobby>
     //   POST /join/leave
+    //   POST /join/signup  code                -> opens a server's sign-up page in the browser
     sealed class LobbyAgent : IDisposable
     {
-        const int RequestLimit = 16 * 1024;
-        static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
-
         readonly AgentOptions m_options;
         readonly LobbyHost m_host;
         readonly LobbyJoin m_join;
@@ -41,10 +36,28 @@ namespace WildCards.Agent
             m_join = join;
         }
 
+        // The launcher's lobby moves to another port when its usual one is taken
+        // (a development agent left running, say); it tells the client which.
         public void Start()
         {
-            m_listener = new TcpListener(IPAddress.Loopback, m_options.ApiPort);
-            m_listener.Start();
+            int first = m_options.ApiPort;
+            int tries = m_options.ApiPortFallback ? 20 : 1;
+            for (int i = 0; i < tries; i++)
+            {
+                int port = i == 0 ? first : first + 10 + i;
+                TcpListener listener = new TcpListener(IPAddress.Loopback, port);
+                try
+                {
+                    listener.Start();
+                }
+                catch (SocketException) when (i + 1 < tries)
+                {
+                    continue;
+                }
+                m_listener = listener;
+                m_options.ApiPort = port;
+                break;
+            }
             _ = AcceptLoopAsync();
         }
 
@@ -83,12 +96,12 @@ namespace WildCards.Agent
                 (int status, string body) answer;
                 try
                 {
-                    Request request = await ReadRequestAsync(stream);
+                    LobbyHttp.Request request = await LobbyHttp.ReadRequestAsync(stream, ((IPEndPoint)client.Client.RemoteEndPoint).Address);
                     if (request == null)
                         answer = (400, "Bad request.");
                     else if (request.Headers.ContainsKey("origin"))
                         answer = (403, "Not from a browser.");
-                    else if (m_options.Secret.Length > 0 && (!request.Headers.TryGetValue("x-wc-secret", out string secret) || secret != m_options.Secret))
+                    else if (m_options.Secret.Length > 0 && request.Header("x-wc-secret") != m_options.Secret)
                         answer = (403, "Wrong agent secret.");
                     else
                         answer = await RouteAsync(request);
@@ -102,14 +115,13 @@ namespace WildCards.Agent
                     Log.Write($"API error: {error}");
                     answer = (500, "Something went wrong: " + error.Message);
                 }
-                await WriteResponseAsync(stream, answer.status, answer.body);
+                await LobbyHttp.WriteResponseAsync(stream, LobbyHttp.Response.Text(answer.status, answer.body));
             }
         }
 
-        async Task<(int, string)> RouteAsync(Request request)
+        async Task<(int, string)> RouteAsync(LobbyHttp.Request request)
         {
-            Dictionary<string, string> p = request.Fields;
-            string Field(string name) => p.TryGetValue(name, out string value) ? value : "";
+            string Field(string name) => request.Field(name);
 
             switch (request.Method + " " + request.Path)
             {
@@ -133,109 +145,18 @@ namespace WildCards.Agent
                 case "POST /host/unban":
                     return (200, await m_host.BanAsync(Field("id"), false));
                 case "POST /host/cohost":
-                    return (200, await m_host.CoHostAsync(Field("id"), Field("on") == "1"));
+                    return (200, await m_host.CoHostAsync(Field("id"), Field("on") == "1", request.Fields.ContainsKey("tabs") ? Field("tabs") : null));
                 case "POST /join":
-                    if (m_host.Hosting)
+                    if (m_host.Hosting && !m_host.ServerMode)
                         throw new InvalidOperationException("Stop hosting before joining a friend's world.");
-                    return (200, await m_join.JoinAsync(Field("code"), Field("password"), Field("name")));
+                    return (200, await m_join.JoinAsync(Field("code"), Field("password"), Field("name"), Field("account")));
                 case "POST /join/leave":
                     m_join.Leave();
                     return (200, "state\tidle\n");
+                case "POST /join/signup":
+                    return (200, await m_join.OpenSignUpAsync(Field("code")));
                 default:
                     return (404, "No such call.");
-            }
-        }
-
-        sealed class Request
-        {
-            public string Method;
-            public string Path;
-            public Dictionary<string, string> Headers = new Dictionary<string, string>();
-            public Dictionary<string, string> Fields = new Dictionary<string, string>();
-        }
-
-        static async Task<Request> ReadRequestAsync(NetworkStream stream)
-        {
-            using CancellationTokenSource timeout = new CancellationTokenSource(RequestTimeout);
-            List<byte> raw = new List<byte>();
-            byte[] buffer = new byte[4096];
-            int headerEnd = -1;
-            while (headerEnd < 0)
-            {
-                int read = await stream.ReadAsync(buffer, timeout.Token);
-                if (read == 0 || raw.Count + read > RequestLimit)
-                    return null;
-                raw.AddRange(buffer.Take(read));
-                headerEnd = IndexOf(raw, "\r\n\r\n"u8.ToArray());
-            }
-            string head = Encoding.ASCII.GetString(raw.Take(headerEnd).ToArray());
-            string[] lines = head.Split("\r\n");
-            string[] first = lines[0].Split(' ');
-            if (first.Length < 2)
-                return null;
-            Request request = new Request { Method = first[0].ToUpperInvariant() };
-            string target = first[1];
-            int query = target.IndexOf('?');
-            request.Path = query < 0 ? target : target.Substring(0, query);
-            if (query >= 0)
-                ParseForm(target.Substring(query + 1), request.Fields);
-            foreach (string line in lines.Skip(1))
-            {
-                int colon = line.IndexOf(':');
-                if (colon > 0)
-                    request.Headers[line.Substring(0, colon).Trim().ToLowerInvariant()] = line.Substring(colon + 1).Trim();
-            }
-            int length = request.Headers.TryGetValue("content-length", out string lengthText) && int.TryParse(lengthText, out int n) ? n : 0;
-            if (length < 0 || length > RequestLimit)
-                return null;
-            List<byte> body = raw.Skip(headerEnd + 4).ToList();
-            while (body.Count < length)
-            {
-                int read = await stream.ReadAsync(buffer, timeout.Token);
-                if (read == 0)
-                    return null;
-                body.AddRange(buffer.Take(read));
-            }
-            ParseForm(Encoding.UTF8.GetString(body.Take(length).ToArray()), request.Fields);
-            return request;
-        }
-
-        static void ParseForm(string text, Dictionary<string, string> fields)
-        {
-            foreach (string pair in text.Split('&', StringSplitOptions.RemoveEmptyEntries))
-            {
-                int equals = pair.IndexOf('=');
-                string key = WebUtility.UrlDecode(equals < 0 ? pair : pair.Substring(0, equals));
-                string value = equals < 0 ? "" : WebUtility.UrlDecode(pair.Substring(equals + 1));
-                fields[key] = value;
-            }
-        }
-
-        static int IndexOf(List<byte> haystack, byte[] needle)
-        {
-            for (int i = 0; i <= haystack.Count - needle.Length; i++)
-            {
-                bool match = true;
-                for (int j = 0; j < needle.Length && match; j++)
-                    match = haystack[i + j] == needle[j];
-                if (match)
-                    return i;
-            }
-            return -1;
-        }
-
-        static async Task WriteResponseAsync(NetworkStream stream, int status, string body)
-        {
-            byte[] content = Encoding.UTF8.GetBytes(body ?? "");
-            string reason = status switch { 200 => "OK", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", _ => "Error" };
-            string head = $"HTTP/1.0 {status} {reason}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n";
-            try
-            {
-                await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
-                await stream.WriteAsync(content);
-            }
-            catch (Exception)
-            {
             }
         }
     }

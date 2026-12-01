@@ -29,6 +29,8 @@ namespace HordesOfAzeroth.Launcher
         public string BoardSyncedAt = "";
         public long RunLogOffset;
         public bool UseDirectX12;
+        public bool ServerMode;          // run the world as a server (ServerMode.cs)
+        public bool ServerAtStartup;     // start the launcher, with the server, at Windows sign-in
 
         public static int Workers(CoreShare share) => share == CoreShare.All ? Environment.ProcessorCount : HalfOfCores;
 
@@ -82,6 +84,10 @@ namespace HordesOfAzeroth.Launcher
                 settings.RunLogOffset = runLogOffset;
             if (values.TryGetValue("UseDirectX12", out string directX12))
                 settings.UseDirectX12 = directX12 == "1";
+            if (values.TryGetValue("ServerMode", out string serverMode))
+                settings.ServerMode = serverMode == "1";
+            if (values.TryGetValue("ServerAtStartup", out string serverAtStartup))
+                settings.ServerAtStartup = serverAtStartup == "1";
             return settings;
         }
 
@@ -106,6 +112,8 @@ namespace HordesOfAzeroth.Launcher
                 "BoardSyncedAt=" + BoardSyncedAt,
                 "RunLogOffset=" + RunLogOffset,
                 "UseDirectX12=" + (UseDirectX12 ? "1" : "0"),
+                "ServerMode=" + (ServerMode ? "1" : "0"),
+                "ServerAtStartup=" + (ServerAtStartup ? "1" : "0"),
             });
         }
     }

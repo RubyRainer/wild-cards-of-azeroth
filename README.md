@@ -42,11 +42,20 @@ Everyone installs the game on their own PC. To play together, one of you hosts:
 1. In game, press **Esc → Wild Cards Lobby → Host my world**. You get a lobby code such as `WC1-…` to send your friends.
 2. Your friends press **Esc → Wild Cards Lobby → Join a friend** and type the code. Their characters live in your world and are still there the next time you host.
 
-The host gets **full GM powers** in their world, with a **GM Menu** to find and run any server command, and can make friends co-hosts. Every GM action is shown in the lobby log, and hosts and co-hosts carry a `[Host]` / `[Co-host]` tag. The host also sets the world's options, such as the XP rate.
+The host gets **full GM powers** in their world, with a **GM Menu** of buttons (teleport anyone anywhere, give gear, gold, mounts and cards, change the weather, spawn monsters, and more, with no typing), and can make friends co-hosts with the tabs of the menu they choose. Every GM action is shown in the lobby log, and hosts and co-hosts carry a `[Host]` / `[Co-host]` tag. The host also sets the world's options, such as the XP rate.
 
 Up to 10 players. The world runs while the host plays. In a group, everyone gets a team card when someone levels up, and kills give more experience.
 
 If your friends can't reach you over the internet, forward **TCP port 3725** on your router to your PC, or all join the same VPN (Tailscale, ZeroTier) and host with the VPN address.
+
+### A server at your own web address
+
+If you have a domain on Cloudflare, your world can run as a server at an address like `play.example.com`, without opening any router port:
+
+1. Run `tools\setup-server.ps1 -Address play.example.com` once (it needs Cloudflare's `cloudflared`).
+2. In the launcher's **…** menu, tick **Run my world as a server**, and if you like, **Start the server when I sign in to Windows**. The server runs from the tray icon and keeps running when you close the game.
+3. Friends sign up on `https://play.example.com`. You let them in on the admin page (tray icon → **Open admin page**, or `https://play.example.com/admin` from any device once you've set an admin login).
+4. They join in game with **Esc → Wild Cards Lobby → Join**: the address, their account name and their password.
 
 ## Install
 
@@ -67,7 +76,7 @@ From then on, start the game with the launcher. It starts your server, then the 
 
 ## What's in this version, and what's next
 
-Version 0.3.0 adds monster affixes, card quests (Card Couriers, bounty boards and zone finales), Card Vendors with Sealed Card Packs, team cards and a party experience bonus, twenty more Wild Card abilities (summons, team auras, movement tricks and elemental combos), five more evolutions and a bonus pick bar at the level cap. Version 0.2.0 brought Heroes, talent cards, ultimates, sets and evolutions, Card Guardians, Shrines and Champions. The [changelog](CHANGELOG.md) has the details.
+Version 0.4.0 lets the host run their world as a server at their own web address, with a sign-up website, an admin page and joining by address, and turns the GM Menu into buttons, with co-hosts limited to the tabs you choose. Version 0.3.0 added monster affixes, card quests (Card Couriers, bounty boards and zone finales), Card Vendors with Sealed Card Packs, team cards and a party experience bonus, twenty more Wild Card abilities (summons, team auras, movement tricks and elemental combos), five more evolutions and a bonus pick bar at the level cap. Version 0.2.0 brought Heroes, talent cards, ultimates, sets and evolutions, Card Guardians, Shrines and Champions. The [changelog](CHANGELOG.md) has the details.
 
 Planned, from the design: a Gurubashi wave arena, a lobby stats board, and more Wild Card abilities and evolutions.
 

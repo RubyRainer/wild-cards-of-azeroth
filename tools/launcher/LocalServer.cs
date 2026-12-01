@@ -99,6 +99,9 @@ namespace HordesOfAzeroth.Launcher
 
         public bool StartedByUs => m_world != null || m_login != null || m_database != null;
 
+        // The login and world servers both answer (server mode's watch).
+        public bool IsRunning => IsPortOpen(LoginPort) && IsPortOpen(WorldPort);
+
         public async Task StartAsync(IProgress<string> progress, CancellationToken cancel)
         {
             await ChooseDatabasePortAsync();

@@ -19,7 +19,7 @@ namespace WildCards.Agent
             AgentOptions options = AgentOptions.Parse(args);
             if (options == null)
             {
-                Console.Error.WriteLine("Usage: WildCardsAgent --root <game folder> [--port 3727] [--gate 3725] [--db-port 3307] [--secret <hex>] [--lobby-dir <folder>]");
+                Console.Error.WriteLine("Usage: WildCardsAgent --root <game folder> [--port 3727] [--gate 3725] [--db-port 3307] [--secret <hex>] [--lobby-dir <folder>] [--server <web address>] [--web-port 8725]");
                 return 2;
             }
 
@@ -30,6 +30,12 @@ namespace WildCards.Agent
             try
             {
                 lobby.Start();
+                if (!string.IsNullOrEmpty(options.ServerAddress))
+                {
+                    await lobby.StartServerAsync(options.ServerAddress);
+                    Console.WriteLine($"Server mode: https://{options.ServerAddress} (website on 127.0.0.1:{options.WebPort})");
+                    Console.WriteLine("Admin page: " + lobby.Server.NewAdminLink());
+                }
             }
             catch (Exception error)
             {

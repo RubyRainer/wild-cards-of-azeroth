@@ -139,6 +139,10 @@
                                 <MenuItem x:Name="BuildItem" ToggleType="CheckBox" Header="Build monster paths while I play" Click="BuildItem_Click" />
                                 <MenuItem Header="Monster path build speed…" Click="BuildSpeedItem_Click" />
                                 <MenuItem x:Name="TrayItem" ToggleType="CheckBox" Header="Keep running in the tray" Click="TrayItem_Click" />
+                                <MenuItem x:Name="ServerItem" IsVisible="False" ToggleType="CheckBox" Header="Run my world as a server" Click="ServerItem_Click"
+                                          ToolTip.Tip="Your world runs in the tray and keeps running when you close the game. Friends sign up on its website and join with its address." />
+                                <MenuItem x:Name="StartupItem" IsVisible="False" ToggleType="CheckBox" Header="Start the server when I sign in to Windows" Click="StartupItem_Click" />
+                                <MenuItem x:Name="AdminItem" IsVisible="False" Header="Open the server's admin page" Click="AdminItem_Click" />
                                 <MenuItem x:Name="RunDataItem" IsVisible="False" ToggleType="CheckBox" Header="Send run data to help balance the game" Click="RunDataItem_Click"
                                           ToolTip.Tip="After each run, sends your build, picks, boss times and how the run ended. No names, chat or files." />
                                 <MenuItem x:Name="CrashReportItem" IsVisible="False" ToggleType="CheckBox" Header="Offer to send crash reports" Click="CrashReportItem_Click"

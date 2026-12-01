@@ -15,6 +15,11 @@ if (Get-Process WildCardsAgent -ErrorAction SilentlyContinue) {
     Write-Host 'Lobby agent already running'
     return
 }
+# The launcher's server mode (its tray icon) runs the lobby itself, with this secret.
+if (Test-PortOpen 3727) {
+    Write-Host "A lobby is already running (the launcher's server)"
+    return
+}
 
 # Keep the secret across restarts, so a game that is already running (it read
 # the secret when it started) still reaches a restarted agent. A new one is

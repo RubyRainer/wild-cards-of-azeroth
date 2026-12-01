@@ -83,6 +83,92 @@ namespace WildCards.Agent
             return new HashSet<string>(rows.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim().ToUpperInvariant()));
         }
 
+        // ---- Accounts with a password the player chose (a server's sign-ups) -------
+
+        // Account names a server accepts: 3-16 letters and digits (A-Z, 0-9).
+        public static bool ValidName(string user) =>
+            user != null && user.Length >= 3 && user.Length <= 16 && user.All(c => c < 128 && char.IsLetterOrDigit(c));
+
+        // Passwords the game's login accepts: 6-16 characters, no spaces. The
+        // game ignores case in passwords, so they're kept in capitals.
+        public static bool ValidPassword(string password) =>
+            password != null && password.Length >= 6 && password.Length <= 16 && password.All(c => c > ' ' && c < 127);
+
+        public static (string Salt, string Verifier) MakeVerifier(string user, string password)
+        {
+            byte[] passHash = SHA1.HashData(Encoding.ASCII.GetBytes(user.ToUpperInvariant() + ":" + password.ToUpperInvariant()));
+            while (true)
+            {
+                byte[] salt = RandomNumberGenerator.GetBytes(SaltBytes);
+                if (salt[0] != 0)   // realmd sends the salt at its big-endian length
+                    return (Convert.ToHexString(salt), Verifier(salt, passHash));
+            }
+        }
+
+        public static bool PasswordMatches(string user, string password, string saltHex, string verifierHex)
+        {
+            if (string.IsNullOrEmpty(saltHex) || string.IsNullOrEmpty(verifierHex) || password == null)
+                return false;
+            byte[] passHash = SHA1.HashData(Encoding.ASCII.GetBytes(user.ToUpperInvariant() + ":" + password.ToUpperInvariant()));
+            byte[] expected = Encoding.ASCII.GetBytes(Verifier(Convert.FromHexString(saltHex), passHash));
+            return CryptographicOperations.FixedTimeEquals(expected, Encoding.ASCII.GetBytes(verifierHex.ToUpperInvariant()));
+        }
+
+        public async Task<bool> ExistsAsync(string user)
+        {
+            string count = (await m_db.QueryAsync("realmd", $"SELECT COUNT(*) FROM account WHERE username = '{Clean(user)}'")).Trim();
+            return count != "0";
+        }
+
+        // A new account (fails if the name is taken), or an existing one with a
+        // new password (SetPasswordAsync).
+        public Task CreateAsync(string user, string salt, string verifier) =>
+            m_db.QueryAsync("realmd",
+                $"INSERT INTO account (username, v, s, joindate) VALUES ('{Clean(user)}', '{Hex(verifier)}', '{Hex(salt)}', NOW()); " +
+                "INSERT IGNORE INTO realmcharacters (realmid, acctid, numchars) SELECT realmlist.id, account.id, 0 FROM realmlist, account " +
+                $"WHERE account.username = '{Clean(user)}'");
+
+        public Task SetPasswordAsync(string user, string salt, string verifier) =>
+            m_db.QueryAsync("realmd", $"UPDATE account SET v = '{Hex(verifier)}', s = '{Hex(salt)}' WHERE username = '{Clean(user)}'");
+
+        // A lobby friend's account (and its characters) taken over by a server
+        // account: renamed, with the server account's password.
+        public Task MoveAsync(string fromUser, string toUser, string salt, string verifier) =>
+            m_db.QueryAsync("realmd",
+                $"UPDATE account SET username = '{Clean(toUser)}', v = '{Hex(verifier)}', s = '{Hex(salt)}' WHERE username = '{Clean(fromUser)}'");
+
+        // account -> its characters, "Name (level), ...".
+        public async Task<Dictionary<string, string>> CharactersAsync(IEnumerable<string> users)
+        {
+            string list = string.Join(",", users.Select(u => $"'{Clean(u)}'").Distinct());
+            Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (list.Length == 0)
+                return result;
+            string rows = await m_db.QueryAsync("characters",
+                $"SELECT a.username, GROUP_CONCAT(CONCAT(c.name, ' (', c.level, ')') ORDER BY c.level DESC SEPARATOR ', ') " +
+                $"FROM characters c JOIN realmd.account a ON a.id = c.account WHERE a.username IN ({list}) GROUP BY a.username");
+            foreach (string row in rows.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = row.Split('\t');
+                if (parts.Length == 2)
+                    result[parts[0].Trim()] = parts[1].Trim();
+            }
+            return result;
+        }
+
+        // Which GM Menu tabs a co-host may use (mangosd checks it for every
+        // command they run): a comma list, or empty for none.
+        public async Task SetCoHostTabsAsync(string user, string tabs)
+        {
+            string clean = new string((tabs ?? "").Where(c => (c >= 'a' && c <= 'z') || c == ',').ToArray());
+            await m_db.QueryAsync("realmd",
+                "CREATE TABLE IF NOT EXISTS wildcards_cohost (id INT UNSIGNED NOT NULL PRIMARY KEY, tabs VARCHAR(120) NOT NULL DEFAULT '') ENGINE=InnoDB; " +
+                $"DELETE w FROM wildcards_cohost w JOIN account a ON a.id = w.id WHERE a.username = '{Clean(user)}'; " +
+                (tabs == null ? "" : $"INSERT INTO wildcards_cohost (id, tabs) SELECT id, '{clean}' FROM account WHERE username = '{Clean(user)}';"));
+        }
+
+        static string Hex(string text) => new string((text ?? "").Where(Uri.IsHexDigit).ToArray()).ToUpperInvariant();
+
         static string Clean(string user) => new string((user ?? "").Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
 
         static string Verifier(byte[] saltBigEndian, byte[] passHash)

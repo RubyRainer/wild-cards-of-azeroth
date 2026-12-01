@@ -20,4 +20,9 @@
     <PackageReference Include="Mono.Nat" Version="3.0.4" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The server website's header art (LobbyServer). -->
+    <EmbeddedResource Include="..\launcher\art\background.jpg" LogicalName="WildCards.background.jpg" />
+  </ItemGroup>
+
 </Project>

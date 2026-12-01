@@ -18,7 +18,8 @@
 # installs from the WildCards-files folder next to it.
 param(
     [string]$Version = '',
-    [string]$Repository = ''
+    [string]$Repository = '',
+    [string]$Notes = ''   # what's new, shown in the launcher
 )
 . "$PSScriptRoot\common.ps1"
 
@@ -159,7 +160,7 @@ foreach ($dir in Get-ChildItem $stage -Directory | Where-Object { $_.Name -ne 'l
 }
 
 $navTiles = (Get-Content (Join-Path $ConfigDir 'navtiles.json') -Raw | ConvertFrom-Json).groups
-$notes = "First Wild Cards of Azeroth release: card picks every level, stat cards every 5 levels, rage/mana/energy for every class, friendly factions, hosting your world for friends with a lobby code, and the host's GM menu."
+$notes = if ($Notes) { $Notes } else { "Wild Cards of Azeroth: card picks every level, stat cards every 5 levels, rage/mana/energy for every class, friendly factions, hosting your world for friends with a lobby code, and the host's GM menu." }
 $manifest = [ordered]@{
     version = $Version
     productName = 'Wild Cards of Azeroth'
@@ -199,7 +200,8 @@ You need your own World of Warcraft 1.12.1 (build 5875) game folder.
 
 Playing with friends: in game press Esc > Wild Cards Lobby.
   - Host my world: gives you a code to send your friends. You get GM powers in your world.
-  - Join a friend: type their code to play in their world.
+  - Join: type a friend's code to play in their world, or a server's address
+    (like play.example.com) and the account you signed up for on its website.
 If your friends can't reach you over the internet, forward TCP port 3725 on your router
 to your PC, or all use a VPN like Tailscale or ZeroTier and share the VPN code.
 

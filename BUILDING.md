@@ -45,6 +45,10 @@ Copy `server\core\bin\Release\mangosd.exe` (and `realmd.exe`) into `server\run`.
 
 `tools\build-client.ps1` builds `client\target\release\WildCardsOfAzeroth.exe`. Always build through this script: it keeps your Windows user name out of the exe. `tools\launch-client.ps1` starts it against the local server.
 
+## Running a server at a web address
+
+`tools\setup-server.ps1 -Address play.example.com` makes a Cloudflare Tunnel called `wild-cards`, points the address at it and writes `server\run\cloudflared\config.yml`: `https://<address>/game-link` goes to the gate (127.0.0.1:3725) as a websocket, everything else to the server's website (127.0.0.1:8725). The launcher's server mode (`tools\launcher\ServerMode.cs`) runs the world, the website (`tools\agent\LobbyServer.cs`) and `cloudflared`; for development, `WildCardsAgent --root . --server play.example.com` does the same without the launcher (start the world with `tools\start-server.ps1` first). Sign-ups and the admin login are kept in `server\run\lobby\server.json`. A friend's agent joins with `tools\agent\LobbyTunnel.cs`, which carries the game's connections over the websocket, so friends need nothing from Cloudflare.
+
 ## Launcher and lobby agent
 
 ```powershell
