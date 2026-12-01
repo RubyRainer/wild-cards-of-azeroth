@@ -41,6 +41,10 @@ Copy `server\core\bin\Release\mangosd.exe` (and `realmd.exe`) into `server\run`.
 - `tools\start-server.ps1` starts the database (port 3307; `WC_DB_PORT` moves it), the servers and the lobby agent. `tools\stop-server.ps1` stops them.
 - `tools\apply-migrations.ps1` applies new migrations from `server\core\sql\migrations` to the database.
 
+### The class realm
+
+Wild Cards: Classes is a second `mangosd` on the same world database: `mangosd.exe -c mangosd-classes.conf`, which `tools\apply-config.ps1` (and the launcher) writes from `mangosd.conf.dist`, `config\mangosd.overrides.conf` and `config\mangosd-classes.overrides.conf` (RealmID 2, port 8086, the `characters2` database, logs in `server\logs\classes`, `WildCards.ClassRealm = 1`). Character migrations go to both `characters` and `characters2`. At start, the class realm puts back in memory what the Wild Cards realm took out of the world: class trainers' class spells, their trainer flags and warriors' starting spells (`WildCards::PrepareClassRealm`, from the tables migration `20261203100001_world.sql` filled from the original world). A friend's game reaches it through the gate's `WORLD2` leg.
+
 ## Client
 
 `tools\build-client.ps1` builds `client\target\release\WildCardsOfAzeroth.exe`. Always build through this script: it keeps your Windows user name out of the exe. `tools\launch-client.ps1` starts it against the local server.
@@ -59,6 +63,7 @@ dotnet build tools\agent\WildCardsAgent.csproj -c Release
 ## Content generators
 
 - `tools\build-custom-spells.py`: the Wild Card abilities, evolutions, monster affixes and summons, from `tools\custom-spells.tsv` and `tools\custom-creatures.tsv`. It writes the server migration and the client's spell list (rebuild the client afterwards).
+- `tools\build-class-spells.py`: the class realm's 72 class spells (eight per class, two of them ultimates), every rank its own spell, with what each does and its look. It writes the server migration (`20261203100000_world.sql`: spells, rank chains, cards, the creatures and traps some spells place), the client's spell list (`wildcards_class_spells.tsv`) and the client's effect table (`crates/benilla-app/src/wildcards_fx/class_fx.tsv`), which `wildcards_fx` draws from procedural shapes and particles.
 - `tools\build-card-quests.py`: the Card Courier chains, bounty boards and zone finales, picked from the world database.
 - `tools\build-wildcards-textures.py` and `tools\build-launcher-art.py`: the addon's and the launcher's art, drawn from shapes (no game files).
 

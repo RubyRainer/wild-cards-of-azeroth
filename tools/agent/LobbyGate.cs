@@ -15,6 +15,7 @@ namespace WildCards.Agent
     //
     //   WCA1 HELLO                  -> the join handshake (LobbyHost.HelloAsync)
     //   WCA1 <token> LOGIN|WORLD    -> WCA1 OK, then bytes relayed to realmd / mangosd
+    //   WCA1 <token> WORLD2         -> the same to the class realm's mangosd (Wild Cards: Classes)
     //
     // A LOGIN relay also checks that the client logs in to the account its
     // pass was issued for, so a pass can't be used to try the host's account.
@@ -23,6 +24,7 @@ namespace WildCards.Agent
     {
         const int LoginPort = 3724;
         const int WorldPort = 8085;
+        const int ClassWorldPort = 8086;
         const int LineLimit = 160;
         const int MaxFailures = 10;
         const byte AuthLogonChallenge = 0x00;
@@ -145,7 +147,7 @@ namespace WildCards.Agent
 
                 string[] parts = line?.Split(' ') ?? Array.Empty<string>();
                 Pass pass = parts.Length == 3 && parts[0] == "WCA1" && m_passes.TryGetValue(parts[1], out Pass found) ? found : null;
-                int target = pass == null ? 0 : parts[2] switch { "LOGIN" => LoginPort, "WORLD" => WorldPort, _ => 0 };
+                int target = pass == null ? 0 : parts[2] switch { "LOGIN" => LoginPort, "WORLD" => WorldPort, "WORLD2" => ClassWorldPort, _ => 0 };
                 if (target == 0)
                 {
                     NoteFailure(from);

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+### Wild Cards: Classes, a second realm
+- Every world now has two realms. **Wild Cards** is the one you know: Heroes, no classes. **Wild Cards: Classes** is new: you pick a class and play it as in the original game, with trainers, your class's own spells and its own resource bar.
+- **Every level up deals your class's brand-new spells.** Each class has eight spells made only for it, from Shatterblade and Iron Leap for warriors to Moonbeam and Grove Guardian for druids, each with ranks up to level 60. A card is a new spell or a rank your level allows; when there's nothing new to learn, you get a stat card instead.
+- **Two ultimates per class**, offered at levels 20 and 40 beside your class's top talents, and ranked up at 60: Titan's Wrath, Wings of Dawn, Stampede, Thousand Cuts, Sanctuary, Maelstrom, Starfall Cascade, Doom Crown, Tranquil Bloom and more.
+- **Talent cards from your own class's trees**, and stat cards every 5 levels, as on Wild Cards (with only the resource pool your class uses).
+- **Brand-new effects**: the class spells draw their own effects, in each class's own colours and look: steel shards and shockwaves for warriors, golden hammers, halos and bells for paladins, spirit beasts and arrows for hunters, violet smoke for rogues, light and shadow for priests, lightning and water for shamans, crystals, runes and comets for mages, fel chains and skulls for warlocks, and leaves, vines and moonlight for druids. None of it comes from the original game's spell effects.
+- Your current world stays as the Wild Cards realm; Wild Cards: Classes starts empty, with its own characters. Accounts, the GM Menu, the lobby, the website and the server at your own address work for both, and friends joining through your server reach both.
+- The first realm is now called **Wild Cards**. The launcher carries each character's layout, chat, key bindings and addon settings over to the new name.
+
 ## 0.4.0
 
 ### Servers at your own web address

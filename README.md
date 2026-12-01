@@ -35,6 +35,15 @@
 - **Sealed Card Packs** from the Card Vendor in every capital: Common, Rare and Epic, and you can trade them.
 - **Both factions' cities are friendly to everyone**: Horde and Alliance players can quest, group and shop together.
 
+## Two realms
+
+Every world has two realms, and you pick one at the realm list (**Change Realm** on the character screen):
+
+- **Wild Cards**: everything above. No classes, every character is a Hero.
+- **Wild Cards: Classes**: pick a class and play it as in the original game, with trainers, your class's spells and its own resource bar. Every level up deals your class's **brand-new spells**: eight per class, made only for it, with ranks to level 60, and two of them **ultimates**, offered at levels 20 and 40. You also get talent cards from your own class's trees and stat cards every 5 levels. Each class's new spells have their **own effects in the class's own colours**, drawn by the game itself.
+
+Each realm has its own characters; your account, the lobby and the server at your own address work for both.
+
 ## Playing with friends
 
 Everyone installs the game on their own PC. To play together, one of you hosts:
@@ -76,7 +85,7 @@ From then on, start the game with the launcher. It starts your server, then the 
 
 ## What's in this version, and what's next
 
-Version 0.4.0 lets the host run their world as a server at their own web address, with a sign-up website, an admin page and joining by address, and turns the GM Menu into buttons, with co-hosts limited to the tabs you choose. Version 0.3.0 added monster affixes, card quests (Card Couriers, bounty boards and zone finales), Card Vendors with Sealed Card Packs, team cards and a party experience bonus, twenty more Wild Card abilities (summons, team auras, movement tricks and elemental combos), five more evolutions and a bonus pick bar at the level cap. Version 0.2.0 brought Heroes, talent cards, ultimates, sets and evolutions, Card Guardians, Shrines and Champions. The [changelog](CHANGELOG.md) has the details.
+Version 0.5.0 adds a second realm, Wild Cards: Classes, where you play a class as in the original game and every level up deals your class's brand-new spells, with ultimates and effects of their own. Version 0.4.0 lets the host run their world as a server at their own web address, with a sign-up website, an admin page and joining by address, and turns the GM Menu into buttons, with co-hosts limited to the tabs you choose. Version 0.3.0 added monster affixes, card quests (Card Couriers, bounty boards and zone finales), Card Vendors with Sealed Card Packs, team cards and a party experience bonus, twenty more Wild Card abilities (summons, team auras, movement tricks and elemental combos), five more evolutions and a bonus pick bar at the level cap. Version 0.2.0 brought Heroes, talent cards, ultimates, sets and evolutions, Card Guardians, Shrines and Champions. The [changelog](CHANGELOG.md) has the details.
 
 Planned, from the design: a Gurubashi wave arena, a lobby stats board, and more Wild Card abilities and evolutions.
 
@@ -99,7 +108,7 @@ git clone --recurse-submodules https://github.com/RubyRainer/wild-cards-of-azero
 - `tools\build-client.ps1` builds the client. Build the server with CMake as in [BUILDING.md](BUILDING.md).
 - `tools\start-server.ps1` starts the database, the servers and the lobby agent; `tools\launch-client.ps1` starts the game; `tools\stop-server.ps1` stops it all.
 - `tools\apply-migrations.ps1` applies the server's SQL migrations, including the card pool.
-- `tools\build-custom-spells.py` turns `tools\custom-spells.tsv` and `custom-creatures.tsv` into the Wild Card abilities, affixes and summons (server migration and the client's spell list); `tools\build-card-quests.py` writes the card quests from the world database; `tools\build-launcher-art.py` and `tools\build-wildcards-textures.py` draw the art.
+- `tools\build-custom-spells.py` turns `tools\custom-spells.tsv` and `custom-creatures.tsv` into the Wild Card abilities, affixes and summons (server migration and the client's spell list); `tools\build-class-spells.py` holds the class realm's spells (what each does, its ranks and its look) and writes their migration, the client's spell list and the client's effect table; `tools\build-card-quests.py` writes the card quests from the world database; `tools\build-launcher-art.py` and `tools\build-wildcards-textures.py` draw the art.
 - `tools\make-friend-package.ps1 -Repository owner/repo` builds a release: the friend download and the files the launcher updates from.
 
 The local database runs on port 3307 (`WC_DB_PORT` moves it).

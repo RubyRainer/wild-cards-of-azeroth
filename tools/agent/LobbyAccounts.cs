@@ -75,12 +75,31 @@ namespace WildCards.Agent
             return int.TryParse(level, out int gm) ? gm : 0;
         }
 
-        // Accounts with a character in the world right now.
+        // The character databases: the Wild Cards realm's, and the class realm's
+        // (Wild Cards: Classes) when this world has one.
+        bool? m_classRealm;
+
+        async Task<string[]> CharacterDatabasesAsync()
+        {
+            if (m_classRealm == null)
+            {
+                string count = (await m_db.QueryAsync("realmd", "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'characters2'")).Trim();
+                m_classRealm = count != "0";
+            }
+            return m_classRealm.Value ? new[] { "characters", "characters2" } : new[] { "characters" };
+        }
+
+        // Accounts with a character in the world right now (either realm).
         public async Task<HashSet<string>> OnlineAsync()
         {
-            string rows = await m_db.QueryAsync("characters",
-                "SELECT DISTINCT a.username FROM characters c JOIN realmd.account a ON a.id = c.account WHERE c.online = 1");
-            return new HashSet<string>(rows.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim().ToUpperInvariant()));
+            HashSet<string> online = new HashSet<string>();
+            foreach (string database in await CharacterDatabasesAsync())
+            {
+                string rows = await m_db.QueryAsync(database,
+                    "SELECT DISTINCT a.username FROM characters c JOIN realmd.account a ON a.id = c.account WHERE c.online = 1");
+                online.UnionWith(rows.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim().ToUpperInvariant()));
+            }
+            return online;
         }
 
         // ---- Accounts with a password the player chose (a server's sign-ups) -------
@@ -144,14 +163,21 @@ namespace WildCards.Agent
             Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (list.Length == 0)
                 return result;
-            string rows = await m_db.QueryAsync("characters",
-                $"SELECT a.username, GROUP_CONCAT(CONCAT(c.name, ' (', c.level, ')') ORDER BY c.level DESC SEPARATOR ', ') " +
-                $"FROM characters c JOIN realmd.account a ON a.id = c.account WHERE a.username IN ({list}) GROUP BY a.username");
-            foreach (string row in rows.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            foreach (string database in await CharacterDatabasesAsync())
             {
-                string[] parts = row.Split('\t');
-                if (parts.Length == 2)
-                    result[parts[0].Trim()] = parts[1].Trim();
+                // The class realm's characters say so: "Name (12, Classes)".
+                string realm = database == "characters2" ? ", Classes" : "";
+                string rows = await m_db.QueryAsync(database,
+                    $"SELECT a.username, GROUP_CONCAT(CONCAT(c.name, ' (', c.level, '{realm})') ORDER BY c.level DESC SEPARATOR ', ') " +
+                    $"FROM characters c JOIN realmd.account a ON a.id = c.account WHERE a.username IN ({list}) GROUP BY a.username");
+                foreach (string row in rows.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string[] parts = row.Split('\t');
+                    if (parts.Length != 2)
+                        continue;
+                    string account = parts[0].Trim();
+                    result[account] = result.TryGetValue(account, out string before) ? before + ", " + parts[1].Trim() : parts[1].Trim();
+                }
             }
             return result;
         }

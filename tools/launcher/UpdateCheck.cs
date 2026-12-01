@@ -55,7 +55,7 @@ namespace HordesOfAzeroth.Launcher
     {
         public GameVersion Version;
         public long DownloadSize;
-        public string RealmName = "Wild Cards of Azeroth";
+        public string RealmName = "Wild Cards";
         public List<string> ClientDlls = new List<string>();
         public List<ReleaseNote> Notes = new List<ReleaseNote>();
         public List<PackageEntry> Packages = new List<PackageEntry>();

@@ -24,6 +24,10 @@ namespace HordesOfAzeroth.Launcher
         const string Host = "127.0.0.1";
         const int LoginPort = 3724;
         const int WorldPort = 8085;
+        // Wild Cards: Classes, the class realm: a second world server beside the first, with its
+        // own characters database (config/mangosd-classes.overrides.conf).
+        const int ClassWorldPort = 8086;
+        const string ClassWorldConfig = "mangosd-classes";
         static readonly Regex DatabaseInfo = new Regex(@"^(\s*\w*Database\.?Info\s*=\s*""[^;]*;)\d+;");
         static readonly TimeSpan DatabaseCreationLimit = TimeSpan.FromMinutes(3);
         static readonly TimeSpan OwnershipCheckLimit = TimeSpan.FromSeconds(15);
@@ -31,6 +35,7 @@ namespace HordesOfAzeroth.Launcher
 
         readonly GameFolder m_folder;
         Process m_world;
+        Process m_classWorld;
         Process m_login;
         Process m_database;
         Task m_stopping;
@@ -97,19 +102,30 @@ namespace HordesOfAzeroth.Launcher
             $"\"--datadir={m_folder.MariaDbData}\"",
             $"--port={m_databasePort}");
 
-        public bool StartedByUs => m_world != null || m_login != null || m_database != null;
+        public bool StartedByUs => m_world != null || m_classWorld != null || m_login != null || m_database != null;
 
-        // The login and world servers both answer (server mode's watch).
-        public bool IsRunning => IsPortOpen(LoginPort) && IsPortOpen(WorldPort);
+        // The login and world servers answer, the class realm's too when this install has one
+        // (server mode's watch).
+        public bool IsRunning => IsPortOpen(LoginPort) && IsPortOpen(WorldPort) && (!HasClassRealm || IsPortOpen(ClassWorldPort));
+
+        // Whether this install runs the class realm (its config is there).
+        public bool HasClassRealm => File.Exists(Path.Combine(m_folder.Config, ClassWorldConfig + ".overrides.conf"));
 
         public async Task StartAsync(IProgress<string> progress, CancellationToken cancel)
         {
             await ChooseDatabasePortAsync();
             ThrowIfPortTaken(LoginPort, Loc.Key("its login server"));
             ThrowIfPortTaken(WorldPort, Loc.Key("its world server"));
+            if (HasClassRealm)
+                ThrowIfPortTaken(ClassWorldPort, Loc.Key("its class realm's world server"));
             Directory.CreateDirectory(m_folder.ServerLogs);
             WriteServerConfig("mangosd");
             WriteServerConfig("realmd");
+            if (HasClassRealm)
+            {
+                Directory.CreateDirectory(Path.Combine(m_folder.ServerLogs, "classes"));
+                WriteServerConfig(ClassWorldConfig, "mangosd", "mangosd", ClassWorldConfig);
+            }
 
             if (!IsPortOpen(m_databasePort))
             {
@@ -136,6 +152,22 @@ namespace HordesOfAzeroth.Launcher
                 catch (InvalidOperationException) when (m_world.HasExited && WorldLogsMention(OutdatedWorldLines, started))
                 {
                     throw new WorldDatabaseException(Loc.T("The world database doesn't match the server. {0}", RepairAdvice));
+                }
+            }
+
+            if (HasClassRealm && !IsPortOpen(ClassWorldPort))
+            {
+                // The class realm shares the world, so it loads fast once the first is up. If it
+                // can't start, the Wild Cards realm still plays; the class realm shows as offline.
+                progress.Report(Loc.T("Loading the class realm"));
+                try
+                {
+                    m_classWorld = StartHidden(Path.Combine(m_folder.ServerRun, Platform.Exe("mangosd")), m_folder.ServerRun, true, "-c", ClassWorldConfig + ".conf");
+                    await WaitForPortAsync(ClassWorldPort, m_classWorld, TimeSpan.FromMinutes(5), Loc.Key("the class realm's world server"), cancel);
+                }
+                catch (InvalidOperationException error)
+                {
+                    LauncherLog.Write(m_folder, "The class realm didn't start: " + error.Message);
                 }
             }
         }
@@ -167,19 +199,7 @@ namespace HordesOfAzeroth.Launcher
 
         async Task StopNowAsync()
         {
-            if (m_world != null && !m_world.HasExited)
-            {
-                try
-                {
-                    m_world.StandardInput.WriteLine("server shutdown 0");
-                    m_world.StandardInput.Flush();
-                    m_world.StandardInput.Close();
-                }
-                catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidOperationException)
-                {
-                }
-                await WaitForExitAsync(m_world, TimeSpan.FromSeconds(30));
-            }
+            await Task.WhenAll(ShutDownWorldAsync(m_world), ShutDownWorldAsync(m_classWorld));
             if (m_login != null && !m_login.HasExited)
                 KillQuietly(m_login);
             if (m_database != null && !m_database.HasExited)
@@ -189,8 +209,24 @@ namespace HordesOfAzeroth.Launcher
                 if (!m_database.HasExited)
                     KillQuietly(m_database);
             }
-            m_world = m_login = m_database = null;
+            m_world = m_classWorld = m_login = m_database = null;
             await StopLeftoversAsync();
+        }
+
+        static async Task ShutDownWorldAsync(Process world)
+        {
+            if (world == null || world.HasExited)
+                return;
+            try
+            {
+                world.StandardInput.WriteLine("server shutdown 0");
+                world.StandardInput.Flush();
+                world.StandardInput.Close();
+            }
+            catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidOperationException)
+            {
+            }
+            await WaitForExitAsync(world, TimeSpan.FromSeconds(30));
         }
 
         async Task StopLeftoversAsync()
@@ -501,16 +537,20 @@ namespace HordesOfAzeroth.Launcher
             return (text ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
         }
 
-        void WriteServerConfig(string name)
+        void WriteServerConfig(string name) => WriteServerConfig(name, name, name);
+
+        // A server's config: its .conf.dist with each overrides file applied in turn (the class
+        // realm's world server is mangosd's with its own overrides on top).
+        void WriteServerConfig(string name, string distName, params string[] layers)
         {
-            string dist = Path.Combine(m_folder.ServerRun, name + ".conf.dist");
-            string overrides = Path.Combine(m_folder.Config, name + ".overrides.conf");
+            string dist = Path.Combine(m_folder.ServerRun, distName + ".conf.dist");
             string target = Path.Combine(m_folder.ServerRun, name + ".conf");
-            if (!File.Exists(dist) || !File.Exists(overrides))
+            if (!File.Exists(dist) || layers.Any(layer => !File.Exists(Path.Combine(m_folder.Config, layer + ".overrides.conf"))))
                 return;
 
             List<string> lines = File.ReadAllLines(dist).ToList();
             Regex setting = new Regex(@"^\s*([\w.]+)\s*=");
+            foreach (string overrides in layers.Select(layer => Path.Combine(m_folder.Config, layer + ".overrides.conf")))
             foreach (string line in File.ReadAllLines(overrides))
             {
                 Match match = setting.Match(line);

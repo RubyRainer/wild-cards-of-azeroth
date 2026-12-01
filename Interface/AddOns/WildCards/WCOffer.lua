@@ -351,6 +351,11 @@ local function FillCard(card, option)
             owner = "|cffccccccfuses 2 cards|r"
         elseif option.cardKind == "c" then
             owner = "|cffffd100Wild Card|r"
+        elseif option.cardKind == "k" then
+            -- Wild Cards: Classes: one of your class's brand-new spells.
+            what = "|cffffd100CLASS SPELL|r  "
+        elseif option.cardKind == "x" then
+            what = "|cffff8000ULTIMATE|r  "
         elseif option.cardKind == "r" then
             owner = "|cffffd100Racial|r"
         end
@@ -502,13 +507,13 @@ local function Show()
     revealSoundPlayed = false
     if offer.kind == "a" then
         frame.title:SetText("Level " .. UnitLevel("player"))
-        frame.subtitle:SetText("Choose an ability card")
+        frame.subtitle:SetText(WC.classRealm and "Choose a new spell for your class" or "Choose an ability card")
     elseif offer.kind == "t" then
         frame.title:SetText("Talent")
-        frame.subtitle:SetText("Choose a talent from any class's trees")
+        frame.subtitle:SetText(WC.classRealm and "Choose a talent from your class's trees" or "Choose a talent from any class's trees")
     elseif offer.kind == "u" then
         frame.title:SetText("Ultimate!")
-        frame.subtitle:SetText("Level " .. UnitLevel("player") .. ": choose one of the most powerful cards")
+        frame.subtitle:SetText("Level " .. UnitLevel("player") .. (WC.classRealm and ": choose your class's ultimate or a top talent" or ": choose one of the most powerful cards"))
     elseif offer.kind == "m" then
         frame.title:SetText("Team Card")
         frame.subtitle:SetText("A party member levelled up: choose a card")

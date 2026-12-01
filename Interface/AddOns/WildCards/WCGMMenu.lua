@@ -826,8 +826,8 @@ local function CardAction(label, help, verb)
             local L = Layout(frame)
             AddWho(L, 1, action, false, 4)
             AddList(L, 1, action, "card", "Card", 9, PaintCard)
-            AddPicker(L, 2, action, "kind", "Kind", { "a", "t", "r", "c", "e" },
-                { "Abilities", "Talents", "Racials", "Wild Cards", "Evolutions" }, 82, 3, "a", function(a) ShowCards(a) end)
+            AddPicker(L, 2, action, "kind", "Kind", { "a", "t", "r", "c", "e", "k", "x" },
+                { "Abilities", "Talents", "Racials", "Wild Cards", "Evolutions", "Class spells", "Ultimates" }, 82, 3, "a", function(a) ShowCards(a) end)
             AddPicker(L, 2, action, "class", "Class (abilities and talents)", CLASSES, CLASS_NAMES, 82, 3, 8, function(a) ShowCards(a) end)
             ShowCards(action)
         end,

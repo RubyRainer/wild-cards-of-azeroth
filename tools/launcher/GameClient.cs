@@ -28,7 +28,7 @@ namespace HordesOfAzeroth.Launcher
         public string LobbySecret { get; set; } = "";
         public int LobbyPort { get; set; } = 3727;
 
-        string RealmName => new UpdateCheck(m_folder).LoadCached()?.RealmName ?? "Wild Cards of Azeroth";
+        string RealmName => new UpdateCheck(m_folder).LoadCached()?.RealmName ?? "Wild Cards";
 
         public string ProcessName => Platform.IsWindows ? Path.GetFileNameWithoutExtension(m_folder.GameExeName) : m_folder.GameExeName;
 
@@ -51,6 +51,7 @@ namespace HordesOfAzeroth.Launcher
             InstallAddon();
             CarryOverSavedVariables();
             CarryOverBindings();
+            CarryOverRealmRename();
             GameConfig.EnsureDefaults(m_folder, RealmName);
         }
 
@@ -94,6 +95,44 @@ namespace HordesOfAzeroth.Launcher
             {
                 string name = $"{FileToken(RealmName)}-{FileToken(Path.GetFileName(character))}.txt";
                 CarryOverBindingFile(Path.Combine(character, OldBindingsFile), Path.Combine(m_folder.ClientBindings, name));
+            }
+        }
+
+        // Wild Cards 0.5.0 named the first realm "Wild Cards" (beside Wild Cards: Classes). The
+        // client keeps each character's layout, chat, camera, key bindings and addon settings in
+        // files and folders named "<Realm>-<Character>"; the ones under the old name are copied
+        // to the new one once (never moved or deleted).
+        static readonly string[] OldRealmNames = { "Wild Cards of Azeroth" };
+
+        void CarryOverRealmRename()
+        {
+            if (!Directory.Exists(m_folder.ClientState))
+                return;
+            string now = FileToken(RealmName) + "-";
+            foreach (string old in OldRealmNames.Select(name => FileToken(name) + "-").Where(old => old != now))
+            {
+                foreach (string folder in Directory.GetDirectories(m_folder.ClientState))
+                {
+                    try
+                    {
+                        foreach (string file in Directory.GetFiles(folder, old + "*"))
+                        {
+                            string target = Path.Combine(folder, now + Path.GetFileName(file).Substring(old.Length));
+                            if (!File.Exists(target))
+                                File.Copy(file, target);
+                        }
+                        foreach (string directory in Directory.GetDirectories(folder, old + "*"))
+                        {
+                            string target = Path.Combine(folder, now + Path.GetFileName(directory).Substring(old.Length));
+                            if (!Directory.Exists(target))
+                                CopyTree(directory, target);
+                        }
+                    }
+                    catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                    {
+                        LauncherLog.Write(m_folder, "Carrying settings over to the new realm name: " + error.Message);
+                    }
+                }
             }
         }
 

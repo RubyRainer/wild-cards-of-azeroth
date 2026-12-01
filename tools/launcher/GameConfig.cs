@@ -59,6 +59,9 @@ namespace HordesOfAzeroth.Launcher
             foreach (KeyValuePair<string, string> setting in fresh ? required.Concat(firstRun) : required)
                 if (!values.ContainsKey(setting.Key))
                     missing[setting.Key] = setting.Value;
+            // Wild Cards 0.5.0 renamed the first realm: pick it under its new name.
+            if (values.TryGetValue("realmName", out string picked) && picked == "Wild Cards of Azeroth" && realmName != picked)
+                missing["realmName"] = realmName;
             if (!values.TryGetValue("realmList", out string realmList) || realmList != "127.0.0.1")
                 missing["realmList"] = "127.0.0.1";
             if (missing.Count > 0)

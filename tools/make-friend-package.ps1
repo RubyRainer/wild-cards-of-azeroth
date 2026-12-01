@@ -99,7 +99,7 @@ Copy-Runtime (Join-Path $pkg 'server\run\Extractors')
 
 Write-Host '=== Config'
 $pkg = New-Package 'config'
-foreach ($file in 'mangosd.overrides.conf', 'realmd.overrides.conf', 'mariadb.ini', 'create-databases.sql', 'navtiles.json') {
+foreach ($file in 'mangosd.overrides.conf', 'mangosd-classes.overrides.conf', 'realmd.overrides.conf', 'mariadb.ini', 'create-databases.sql', 'navtiles.json') {
     Copy-Into $pkg (Join-Path $ConfigDir $file) "config\$file"
 }
 Set-Content -Path (Join-Path $pkg 'VERSION') -Value $Version -Encoding ascii -NoNewline
@@ -168,7 +168,7 @@ $notes = if ($Notes) { $Notes } else { "Wild Cards of Azeroth: card picks every 
 $manifest = [ordered]@{
     version = $Version
     productName = 'Wild Cards of Azeroth'
-    realmName = 'Wild Cards of Azeroth'
+    realmName = 'Wild Cards'
     releaseNotes = @([ordered]@{ version = $Version; notes = $notes })
     packages = $packages
     thirdParty = @(

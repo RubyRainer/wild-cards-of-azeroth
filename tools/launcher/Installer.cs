@@ -55,12 +55,17 @@ namespace HordesOfAzeroth.Launcher
             Path.Combine("Interface", "AddOns", "HordesOfAzeroth", "Textures", "PlayerFrameNoPower.tga"),
         };
 
-        static readonly Dictionary<string, string> MigrationDatabases = new Dictionary<string, string>
+        static readonly Dictionary<string, string[]> MigrationDatabases = new Dictionary<string, string[]>
         {
-            ["characters"] = "characters",
-            ["logon"] = "realmd",
-            ["logs"] = "logs",
+            // Wild Cards: Classes keeps its characters in characters2, with the same tables.
+            ["characters"] = new[] { "characters", "characters2" },
+            ["logon"] = new[] { "realmd" },
+            ["logs"] = new[] { "logs" },
         };
+
+        // The class realm (Wild Cards: Classes): its realm list row and world port.
+        const string ClassRealmName = "Wild Cards: Classes";
+        const int ClassRealmPort = 8086;
 
         public static readonly string[] Steps =
         {
@@ -258,7 +263,7 @@ namespace HordesOfAzeroth.Launcher
         {
             await m_server.StartDatabaseOnlyAsync(cancel);
             HashSet<string> present = new HashSet<string>(Lines(await m_server.QueryAsync("mysql", "SHOW DATABASES")), StringComparer.OrdinalIgnoreCase);
-            string[] databases = new[] { "characters", "realmd" }.Where(present.Contains).ToArray();
+            string[] databases = new[] { "characters", "characters2", "realmd" }.Where(present.Contains).ToArray();
             if (databases.Length == 0)
                 return;
             string folder = Path.Combine(Backups, $"{DateTime.Now:yyyy-MM-dd HHmmss} {label}");
@@ -778,6 +783,7 @@ namespace HordesOfAzeroth.Launcher
                 { "realmd", "logon.sql", "account" },
                 { "logs", "logs.sql", "logs_characters" },
                 { "characters", "characters.sql", "characters" },
+                { "characters2", "characters.sql", "characters" },
             };
             for (int i = 0; i < imports.GetLength(0); i++)
             {
@@ -797,7 +803,7 @@ namespace HordesOfAzeroth.Launcher
 
         async Task<HashSet<string>> TablesAsync()
         {
-            string tables = await m_server.QueryAsync("information_schema", "SELECT CONCAT(TABLE_SCHEMA, '.', TABLE_NAME) FROM TABLES WHERE TABLE_SCHEMA IN ('realmd', 'logs', 'characters', 'mangos')");
+            string tables = await m_server.QueryAsync("information_schema", "SELECT CONCAT(TABLE_SCHEMA, '.', TABLE_NAME) FROM TABLES WHERE TABLE_SCHEMA IN ('realmd', 'logs', 'characters', 'characters2', 'mangos')");
             return new HashSet<string>(Lines(tables), StringComparer.OrdinalIgnoreCase);
         }
 
@@ -836,15 +842,20 @@ namespace HordesOfAzeroth.Launcher
             string folder = Path.Combine(SqlDir, "migrations");
             if (!Directory.Exists(folder))
                 return;
-            string query = string.Join(" UNION ALL ", MigrationDatabases.Values.Select(d => $"SELECT CONCAT('{d}.', id) FROM {d}.migrations"));
+            string query = string.Join(" UNION ALL ", MigrationDatabases.Values.SelectMany(d => d).Select(d => $"SELECT CONCAT('{d}.', id) FROM {d}.migrations"));
             HashSet<string> applied = new HashSet<string>(Lines(await m_server.QueryAsync("realmd", query)));
             foreach (string file in Directory.GetFiles(folder, "*.sql").OrderBy(f => Path.GetFileName(f), StringComparer.Ordinal))
             {
                 string[] parts = Path.GetFileNameWithoutExtension(file).Split('_');
-                if (parts.Length != 2 || !MigrationDatabases.TryGetValue(parts[1], out string database) || applied.Contains(database + "." + parts[0]))
+                if (parts.Length != 2 || !MigrationDatabases.TryGetValue(parts[1], out string[] databases))
                     continue;
-                progress.Report(new InstallProgress { Step = step, Detail = Loc.T("applying updates to your characters"), Fraction = 0.75, Fixing = true });
-                await m_server.RunSqlFileAsync(database, file);
+                foreach (string database in databases)
+                {
+                    if (applied.Contains(database + "." + parts[0]))
+                        continue;
+                    progress.Report(new InstallProgress { Step = step, Detail = Loc.T("applying updates to your characters"), Fraction = 0.75, Fixing = true });
+                    await m_server.RunSqlFileAsync(database, file);
+                }
             }
         }
 
@@ -852,6 +863,8 @@ namespace HordesOfAzeroth.Launcher
         {
             string realm = manifest.RealmName.Replace("'", "''");
             await m_server.QueryAsync("realmd", $"INSERT INTO realmlist (id, name, address, port) VALUES (1, '{realm}', '127.0.0.1', 8085) ON DUPLICATE KEY UPDATE name = '{realm}', address = '127.0.0.1', port = 8085");
+            await m_server.QueryAsync("realmd", $"INSERT INTO realmlist (id, name, address, port) VALUES (2, '{ClassRealmName}', '127.0.0.1', {ClassRealmPort}) ON DUPLICATE KEY UPDATE name = '{ClassRealmName}', address = '127.0.0.1', port = {ClassRealmPort}; " +
+                "INSERT IGNORE INTO realmcharacters (realmid, acctid, numchars) SELECT 2, id, 0 FROM account");
             if (await PlayerAccountExistsAsync())
                 return;
             progress.Report(new InstallProgress { Step = step, Detail = Loc.T("creating your account"), Fraction = 0.85, Fixing = true });

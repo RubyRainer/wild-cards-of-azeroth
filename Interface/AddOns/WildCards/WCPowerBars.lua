@@ -136,6 +136,15 @@ local function SetBar(bar, value, maximum)
     end
 end
 
+-- Wild Cards: Classes: each class has only its own resource there, which the
+-- game's own bar shows.
+WC.On("realm", function(f)
+    WC.classRealm = f[2] == "classes"
+    if WC.classRealm then
+        holder:Hide()
+    end
+end)
+
 WC.On("pw", function(f)
     SetBar(bars.mana,   tonumber(f[2]) or 0, tonumber(f[3]) or 0)
     SetBar(bars.rage,   tonumber(f[4]) or 0, tonumber(f[5]) or 0)
