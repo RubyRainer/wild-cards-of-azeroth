@@ -115,6 +115,10 @@ namespace HordesOfAzeroth.Launcher
             try
             {
                 LauncherLog.Write(m_folder, "Server mode: starting " + ServerAddress);
+                // The quick check Play makes first: an update run by an older launcher can leave the
+                // database without what this version needs (0.5.0's class realm characters, say).
+                if (m_latest != null && !m_game.IsRunning)
+                    await m_installer.RepairAsync(m_latest, false, new Progress<InstallProgress>(_ => { }), CancellationToken.None);
                 await StartServerAsync(new Progress<string>(_ => { }));
                 await m_lobby.StartServerAsync(ServerAddress);
                 m_serverRunning = true;

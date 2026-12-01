@@ -15,7 +15,7 @@
     <AssemblyName>WildCardsLauncher</AssemblyName>
     <RootNamespace>HordesOfAzeroth.Launcher</RootNamespace>
     <Product>Wild Cards of Azeroth</Product>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
