@@ -17,3 +17,8 @@ WCAffix.lua
 WCVendor.lua
 WCLobby.lua
 WCGMMenu.lua
+WCQuestDB.lua
+WCQuests.lua
+WCQuestList.lua
+WCQuestMap.lua
+WCQuestPointer.lua

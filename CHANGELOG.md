@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### A quest helper, built in
+- **Your quests on the right of the screen.** Under the minimap, every quest in your log with what's left to do, nearest first, each with a number. Click a quest to point the arrow at it, shift-click to hide it (shift-click it in the quest log to bring it back), right-click to open it in the quest log. It replaces the old quest watch; `/wc quests` hides or shows it.
+- **The world map is a window now.** M opens it over the game, so you can keep walking and fighting. Drag it by its title to where you want it (it stays there), and use the mouse wheel over the title to make it bigger or smaller. Esc or M closes it.
+- **Your quests on the map**: each quest's number where its objectives are, with those areas shaded blue, and a ? where a finished quest is handed in. Click one to point the arrow at it. "Show Quest Objectives" turns them off, "Track Quest" turns the arrow off.
+- **A gold diamond points the way** to the quest you clicked, or the nearest one until you do, and to where it's handed in once it's done, with the quest's name and how many yards away. Drag it anywhere on the screen; right-click hides it (`/wc pointer` brings it back, `/wc pointer reset` puts it back at the top).
+- **Quest badges on the minimap** for the quests around you.
+
+### Card spells
+- **A new rank takes the old one's place on your action bars.** When a card ranks up one of your abilities, the new rank goes everywhere the old rank was on your bars, so you don't have to drag it in from the spellbook.
+- **Every card spell has its own look.** The Wild Cards realm's card spells no longer borrow the effects of the spells they were made from: each has brand-new effects in its own colours, like the Classes realm's spells. Evolutions are bigger and mix the colours of the two cards that fused into them, and the creatures cards summon glow in their card's colours.
+
 ## 0.6.0
 
 ### Everyone plays on the Wild Cards server

@@ -417,6 +417,28 @@ def soft_circle():
     return rgba(np.ones((H, W, 3)), np.clip(1 - d, 0, 1) ** 2)
 
 
+def quest_pointer():
+    """The quest helper's pointer: a faceted gold diamond pointing up. The addon turns it
+    with SetTexCoord, showing the square of the texture that fits in the circle of radius
+    22 about the centre whichever way it points, so the diamond stays inside that circle."""
+    W = H = 64
+    S = SS
+    tip, right, bottom, left, mid = (32, 12), (42, 35), (32, 50), (22, 35), (32, 35)
+    pts = lambda *ps: [(x * S, y * S) for x, y in ps]
+    shadow = Image.new("L", (W * S, H * S), 0)
+    ImageDraw.Draw(shadow).polygon(pts(tip, right, bottom, left), fill=200)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(1.8 * S))
+    img = rgba(np.zeros((H * S, W * S, 3)), arr(shadow) * 0.8)
+    d = ImageDraw.Draw(img)
+    d.polygon(pts((32, 10), (44, 35), (32, 52), (20, 35)), fill=(46, 30, 8, 255))   # dark rim
+    d.polygon(pts(tip, mid, left), fill=(255, 236, 160, 255))
+    d.polygon(pts(tip, right, mid), fill=(222, 166, 62, 255))
+    d.polygon(pts(left, mid, bottom), fill=(204, 148, 52, 255))
+    d.polygon(pts(mid, right, bottom), fill=(140, 92, 26, 255))
+    d.line(pts(tip, mid), fill=(255, 248, 214, 255), width=S)
+    return shrink(img, W, H)
+
+
 def rays():
     """Light rays behind a legendary card (tinted, additive)."""
     W = H = 256
@@ -448,6 +470,7 @@ def main():
     save_tga(bar_texture(), "Bar.tga")
     save_tga(soft_circle(), "SoftCircle.tga")
     save_tga(rays(), "Rays.tga")
+    save_tga(quest_pointer(), "QuestPointer.tga")
 
 
 if __name__ == "__main__":

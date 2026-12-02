@@ -318,8 +318,12 @@ SlashCmdList["WILDCARDS"] = function(message)
         if WC.ResetBars then WC.ResetBars() end
     elseif command == "bars hide" or command == "bars show" then
         if WC.ShowBars then WC.ShowBars(command == "bars show") end
+    elseif command == "quests" or command == "quests all" then
+        if WC.QuestList then WC.QuestList.Command(command == "quests all" and "all" or "") end
+    elseif command == "pointer" or command == "pointer reset" then
+        if WC.QuestPointer then WC.QuestPointer.Command(command == "pointer reset" and "reset" or "") end
     else
-        WC.Print("/wc - your card pick   /wc deck - your cards   /wc book - the card book   /wc stats - stat cards   /wc gm - GM menu (host and co-hosts)   /wc bars unlock|lock|reset|hide|show   /wc autobar on|off")
+        WC.Print("/wc - your card pick   /wc deck - your cards   /wc book - the card book   /wc stats - stat cards   /wc gm - GM menu (host and co-hosts)   /wc bars unlock|lock|reset|hide|show   /wc autobar on|off   /wc quests [all] - quest list on/off (all: unhide every quest)   /wc pointer [reset] - quest pointer on/off")
     end
 end
 
