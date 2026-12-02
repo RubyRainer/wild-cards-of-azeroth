@@ -4,6 +4,7 @@
 
 ### Launcher
 - **Wild Cards can live in a folder of its own.** Unzip it anywhere: the launcher finds your World of Warcraft 1.12.1 folder by itself, or you choose it (… menu > World of Warcraft folder). It only reads that folder and never changes it, so you no longer need a copy of your game folder. Games installed inside a WoW folder keep working as before.
+- A server started with Windows opens the launcher window from its tray icon again (it used to hide again at once), and showing the launcher from the tray no longer adds another update check each time.
 - A server run from a source checkout now has a launcher window, from its tray icon or by starting the launcher again. Its Play button plays on that server.
 - Starting the launcher with `--server` (the server's desktop shortcut) while it's already running starts the server if it's stopped, or opens the launcher window. Quitting from the tray asks first while the server is running.
 
