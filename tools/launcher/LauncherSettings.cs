@@ -2,42 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace HordesOfAzeroth.Launcher
 {
-    enum CoreShare { All, Half }
-
+    // WildCards\launcher.ini. Settings older launchers wrote (monster paths, run data,
+    // server mode) are read past and dropped on the next save.
     sealed class LauncherSettings
     {
         readonly string m_path;
 
-        public bool KeepInTray = true;
-        public bool BuildWhilePlaying = true;
-        public bool BuildSpeedChosen;
-        public CoreShare InstallCores = CoreShare.All;
-        public CoreShare BackgroundCores = CoreShare.Half;
-        public bool SendRunData = true;
-        public bool RunDataAsked;
-        public bool ShowOnLeaderboard;
-        public bool LeaderboardAsked;
-        public bool AskToSendCrashes = true;
-        public long CrashCheckedAt;
-        public string InstallId = Guid.NewGuid().ToString("N");
-        public string InstallMachine = ThisMachine;
-        public string BoardSyncedAt = "";
-        public long RunLogOffset;
+        public bool KeepInTray = true;   // hide the launcher in the tray while the game runs
         public bool UseDirectX12;
-        public bool ServerMode;          // run the world as a server (ServerMode.cs)
-        public bool ServerAtStartup;     // start the launcher, with the server, at Windows sign-in
-
-        public static int Workers(CoreShare share) => share == CoreShare.All ? Environment.ProcessorCount : HalfOfCores;
-
-        public static int HalfOfCores => Math.Max(1, Environment.ProcessorCount / 2);
-
-        static string ThisMachine =>
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.MachineName + "|" + Environment.UserName))).Substring(0, 16);
+        public string NotesSeen = "";    // the newest version whose patch notes were opened
 
         LauncherSettings(string path)
         {
@@ -49,45 +25,15 @@ namespace HordesOfAzeroth.Launcher
             LauncherSettings settings = new LauncherSettings(Path.Combine(folder.LauncherData, "launcher.ini"));
             if (!File.Exists(settings.m_path))
                 return settings;
-            Dictionary<string, string> values = File.ReadAllLines(settings.m_path)
-                .Select(l => l.Split(new[] { '=' }, 2))
-                .Where(p => p.Length == 2)
-                .ToDictionary(p => p[0].Trim(), p => p[1].Trim(), StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string[] pair in File.ReadAllLines(settings.m_path).Select(l => l.Split(new[] { '=' }, 2)).Where(p => p.Length == 2))
+                values[pair[0].Trim()] = pair[1].Trim();
             if (values.TryGetValue("KeepInTray", out string tray))
                 settings.KeepInTray = tray != "0";
-            if (values.TryGetValue("BuildWhilePlaying", out string build))
-                settings.BuildWhilePlaying = build != "0";
-            if (values.TryGetValue("BuildSpeedChosen", out string chosen))
-                settings.BuildSpeedChosen = chosen == "1";
-            if (values.TryGetValue("InstallCores", out string install) && Enum.TryParse(install, true, out CoreShare installShare))
-                settings.InstallCores = installShare;
-            if (values.TryGetValue("BackgroundCores", out string background) && Enum.TryParse(background, true, out CoreShare backgroundShare))
-                settings.BackgroundCores = backgroundShare;
-            if (values.TryGetValue("SendRunData", out string send))
-                settings.SendRunData = send != "0";
-            if (values.TryGetValue("RunDataAsked", out string asked))
-                settings.RunDataAsked = asked == "1";
-            if (values.TryGetValue("ShowOnLeaderboard", out string board))
-                settings.ShowOnLeaderboard = board == "1";
-            if (values.TryGetValue("LeaderboardAsked", out string boardAsked))
-                settings.LeaderboardAsked = boardAsked == "1";
-            if (values.TryGetValue("AskToSendCrashes", out string crashes))
-                settings.AskToSendCrashes = crashes != "0";
-            if (values.TryGetValue("CrashCheckedAt", out string checkedAt) && long.TryParse(checkedAt, out long crashCheckedAt))
-                settings.CrashCheckedAt = crashCheckedAt;
-            if (values.TryGetValue("InstallId", out string id) && id.Length > 0 &&
-                values.TryGetValue("InstallMachine", out string machine) && machine == ThisMachine)
-                settings.InstallId = id;
-            if (values.TryGetValue("BoardSyncedAt", out string synced))
-                settings.BoardSyncedAt = synced;
-            if (values.TryGetValue("RunLogOffset", out string offset) && long.TryParse(offset, out long runLogOffset))
-                settings.RunLogOffset = runLogOffset;
             if (values.TryGetValue("UseDirectX12", out string directX12))
                 settings.UseDirectX12 = directX12 == "1";
-            if (values.TryGetValue("ServerMode", out string serverMode))
-                settings.ServerMode = serverMode == "1";
-            if (values.TryGetValue("ServerAtStartup", out string serverAtStartup))
-                settings.ServerAtStartup = serverAtStartup == "1";
+            if (values.TryGetValue("NotesSeen", out string seen))
+                settings.NotesSeen = seen;
             return settings;
         }
 
@@ -97,23 +43,8 @@ namespace HordesOfAzeroth.Launcher
             File.WriteAllLines(m_path, new[]
             {
                 "KeepInTray=" + (KeepInTray ? "1" : "0"),
-                "BuildWhilePlaying=" + (BuildWhilePlaying ? "1" : "0"),
-                "BuildSpeedChosen=" + (BuildSpeedChosen ? "1" : "0"),
-                "InstallCores=" + InstallCores,
-                "BackgroundCores=" + BackgroundCores,
-                "SendRunData=" + (SendRunData ? "1" : "0"),
-                "RunDataAsked=" + (RunDataAsked ? "1" : "0"),
-                "ShowOnLeaderboard=" + (ShowOnLeaderboard ? "1" : "0"),
-                "LeaderboardAsked=" + (LeaderboardAsked ? "1" : "0"),
-                "AskToSendCrashes=" + (AskToSendCrashes ? "1" : "0"),
-                "CrashCheckedAt=" + CrashCheckedAt,
-                "InstallId=" + InstallId,
-                "InstallMachine=" + InstallMachine,
-                "BoardSyncedAt=" + BoardSyncedAt,
-                "RunLogOffset=" + RunLogOffset,
                 "UseDirectX12=" + (UseDirectX12 ? "1" : "0"),
-                "ServerMode=" + (ServerMode ? "1" : "0"),
-                "ServerAtStartup=" + (ServerAtStartup ? "1" : "0"),
+                "NotesSeen=" + NotesSeen,
             });
         }
     }

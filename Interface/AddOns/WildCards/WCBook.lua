@@ -3,7 +3,8 @@
 --
 -- The card button above the player frame shows how many picks are waiting and
 -- glows when there is one: click it to pick, right-click it (or /wc deck) for
--- the window. The minimap button opens the window (left) or the lobby (right).
+-- the window. The minimap button opens the window (left) or, for the host and
+-- co-hosts, the GM menu (right).
 -- The card book lists every card in the game; cards you haven't been dealt or
 -- owned yet show as dark silhouettes.
 
@@ -210,7 +211,9 @@ minimap:SetScript("OnEnter", function()
     GameTooltip:SetOwner(this, "ANCHOR_LEFT")
     GameTooltip:AddLine("Wild Cards of Azeroth", 1, 0.82, 0)
     GameTooltip:AddLine("Click: your cards and the card book", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: lobby (host or join)", 1, 1, 1)
+    if WC.role and WC.role ~= "" then
+        GameTooltip:AddLine("Right-click: GM menu", 1, 1, 1)
+    end
     GameTooltip:AddLine("Drag: move around the minimap", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end)

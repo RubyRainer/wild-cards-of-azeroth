@@ -15,9 +15,9 @@ namespace HordesOfAzeroth.Launcher
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                MainWindow window = new MainWindow();
-                desktop.MainWindow = window;
-                window.Show();
+                // The lifetime shows it. Showing it here as well failed when the
+                // launcher updated itself (and closed) while it was first shown.
+                desktop.MainWindow = new MainWindow();
             }
             base.OnFrameworkInitializationCompleted();
         }

@@ -10,8 +10,8 @@ using System.Threading.Tasks;
 namespace WildCards.Agent
 {
     // A very small HTTP server: one request per connection, form fields from the
-    // query and the body. Enough for the local API (LobbyAgent) and the server's
-    // website (LobbyServer), with nothing to ship.
+    // query and the body. Enough for the local API (LobbyAgent), with nothing to
+    // ship.
     static class LobbyHttp
     {
         public const int RequestLimit = 16 * 1024;

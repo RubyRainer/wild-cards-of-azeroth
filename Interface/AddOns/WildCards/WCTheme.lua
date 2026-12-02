@@ -2,7 +2,7 @@
 --
 -- Textures\*.tga are drawn by tools/build-wildcards-textures.py. Every window
 -- is made with WC.UI.Window and its pieces with the helpers below, so the
--- pick screen, the card book, the lobby and the GM menu all match.
+-- pick screen, the card book and the GM menu all match.
 
 WC.UI = {}
 local UI = WC.UI

@@ -2,25 +2,21 @@
 
 Wild Cards of Azeroth is licensed under the GNU General Public License v3.0 (see `LICENSE`). It is built on
 [Hordes of Azeroth](https://github.com/jonhaldors/hordes-of-azeroth) by jonhaldors (GPL-3.0), whose launcher,
-tools and parts of whose addon and client code it builds on, and it builds on, ships with or downloads the
+tools and parts of whose addon and client code it builds on, and it builds on or ships with the
 following projects, each under its own licence.
 
 Wild Cards of Azeroth is not affiliated with or endorsed by Blizzard Entertainment, or by the Hordes of Azeroth,
 VMaNGOS or benilla projects. It contains no Blizzard files: the game client is a build of benilla, which reads
-the player's own World of Warcraft 1.12.1 data, and the launcher builds everything else it needs from that
-data on the player's PC.
+the player's own World of Warcraft 1.12.1 data, and the launcher builds the card icons from that data on the
+player's PC.
 
 | Project | Used for | Licence | Source |
 | --- | --- | --- | --- |
-| benilla | The game client (our fork: `client`, built as `HordesOfAzeroth.exe`) | MIT OR Apache-2.0 | https://github.com/samwhosung/benilla |
-| Rust crates in the client | Bevy, wgpu, mlua's Lua and the other libraries benilla builds on, compiled into `HordesOfAzeroth.exe`; every crate with its full licence text is listed in `CLIENT-LICENSES.md` next to the game | Each crate's own licence (MIT, Apache-2.0, MPL-2.0, zlib, BSD and similar) | https://crates.io |
-| VMaNGOS | The game server (our fork: `server/core`) | GPL-2.0 | https://github.com/vmangos/core |
-| VMaNGOS world database | The base of the shipped world database (`world-db`), with our changes applied | GPL-2.0 | https://github.com/vmangos/core/releases |
-| MariaDB Server | The local database | GPL-2.0 | https://mariadb.org |
-| Barlow Bold | Health numbers font in the addon (`Interface/AddOns/HordesOfAzeroth/Fonts`, licence in `Barlow-OFL.txt` beside it) | SIL Open Font License 1.1 | https://github.com/jpt/barlow |
-| Microsoft Visual C++ Redistributable | Runtime DLLs next to the server and map tools | Microsoft Software License Terms (redistributable files) | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
+| benilla | The game client (our fork: `client`, built as `WildCardsOfAzeroth.exe`) | MIT OR Apache-2.0 | https://github.com/samwhosung/benilla |
+| Rust crates in the client | Bevy, wgpu, mlua's Lua and the other libraries benilla builds on, compiled into `WildCardsOfAzeroth.exe`; every crate with its full licence text is listed in `CLIENT-LICENSES.md` next to the game | Each crate's own licence (MIT, Apache-2.0, MPL-2.0, zlib, BSD and similar) | https://crates.io |
+| VMaNGOS | The Wild Cards server the game plays on; it is not in the download (our fork: [wildcards-server](https://github.com/RubyRainer/wildcards-server)) | GPL-2.0 | https://github.com/vmangos/core |
 
-MariaDB is downloaded by the launcher from its own release page. The client and the VMaNGOS-based server are built from our forks' source: [hordes-of-azeroth-client](https://github.com/jonhaldors/hordes-of-azeroth-client) and [hordes-of-azeroth-server](https://github.com/jonhaldors/hordes-of-azeroth-server).
+The client is built from our fork's source: [wildcards-client](https://github.com/RubyRainer/wildcards-client).
 
 ## benilla
 

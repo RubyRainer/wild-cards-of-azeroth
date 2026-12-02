@@ -51,7 +51,5 @@ if (Test-PortOpen 8086) {
     } 300 'class realm mangosd (port 8086)'
 }
 
-& "$PSScriptRoot\start-agent.ps1"
-
 Write-Host 'Server ready on 127.0.0.1'
 if ($Play) { & "$PSScriptRoot\launch-client.ps1" }

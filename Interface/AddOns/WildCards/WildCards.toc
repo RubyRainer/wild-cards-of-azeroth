@@ -2,7 +2,7 @@
 ## Title: Wild Cards
 ## Notes: Wild Cards of Azeroth: card picks on level up, stat cards, and rage/mana/energy bars for every class.
 ## Author: Wild Cards of Azeroth
-## Version: 0.5.1
+## Version: 0.6.0
 ## SavedVariables: WildCardsDB
 ## SavedVariablesPerCharacter: WildCardsCharDB
 WCIcons.lua

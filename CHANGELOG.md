@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+
+### Everyone plays on the Wild Cards server
+- **Wild Cards is now one server everyone plays on**, at play.cutieruby.xyz. The launcher only installs, updates and plays: no world, database or server runs on your PC any more, and the download is much smaller.
+- **Sign up on the website, log in on the login screen.** Sign up at the server's website (the launcher's Sign up link) and wait to be let in. Then press Play and log in on the game's own login screen with that account name and password. If the login doesn't work, the game says why: a wrong password, not let in yet, or the server isn't running.
+- The launcher shows whether the server is online and how many are playing, with links to sign up and to your account page (where you can check whether you're in and change your password).
+- **Updating from 0.5 removes the world that ran on your PC.** Its characters and accounts are backed up first, to `WildCards\backups`, and the launcher tells you where.
+- Hosting with a lobby code, joining a friend's code, and running your own server are gone from the game and the launcher. The GM Menu stays, for GM accounts (`/wc lobby`).
+
+### A new look for the launcher
+- Gold on midnight, with the art in the middle and a gold card-frame Play button.
+- The patch notes slide out from the right (Patch notes, bottom right); a dot shows when there are new ones.
+- The ⚙ menu holds the rest: the server's website, hiding the launcher while you play, your World of Warcraft folder, Repair the game, the game, AddOns and logs folders, and saving the logs for a bug report.
+
 ## 0.5.1
 
 ### Launcher

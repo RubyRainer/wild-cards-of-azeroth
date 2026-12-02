@@ -1,14 +1,13 @@
 using System;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace WildCards.Agent
 {
-    // WildCardsAgent --root <game folder> [--port 3727] [--gate 3725] [--db-port 3307] [--secret <hex>]
+    // WildCardsAgent [--port 3727] [--secret <hex>] [--log <file>]
     //
-    // The standalone agent, for development (tools\start-agent.ps1). The
-    // launcher runs the same lobby inside itself (LobbyService).
+    // The standalone agent, for development (tools\start-agent.ps1): the
+    // launcher runs the same thing inside itself (LobbyService) while you play.
     //
     // The secret (or WC_AGENT_SECRET) is what the client must send with every
     // call; whoever starts the agent makes a new one and passes it to both.
@@ -19,23 +18,17 @@ namespace WildCards.Agent
             AgentOptions options = AgentOptions.Parse(args);
             if (options == null)
             {
-                Console.Error.WriteLine("Usage: WildCardsAgent --root <game folder> [--port 3727] [--gate 3725] [--db-port 3307] [--secret <hex>] [--lobby-dir <folder>] [--server <web address>] [--web-port 8725]");
+                Console.Error.WriteLine("Usage: WildCardsAgent [--port 3727] [--secret <hex>] [--log <file>]");
                 return 2;
             }
 
             using CancellationTokenSource stop = new CancellationTokenSource();
             Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 
-            LobbyService lobby = new LobbyService(options);
+            LobbyService agent = new LobbyService(options);
             try
             {
-                lobby.Start();
-                if (!string.IsNullOrEmpty(options.ServerAddress))
-                {
-                    await lobby.StartServerAsync(options.ServerAddress);
-                    Console.WriteLine($"Server mode: https://{options.ServerAddress} (website on 127.0.0.1:{options.WebPort})");
-                    Console.WriteLine("Admin page: " + lobby.Server.NewAdminLink());
-                }
+                agent.Start();
             }
             catch (Exception error)
             {
@@ -53,7 +46,7 @@ namespace WildCards.Agent
             {
             }
 
-            await lobby.StopAsync();
+            agent.Stop();
             return 0;
         }
     }

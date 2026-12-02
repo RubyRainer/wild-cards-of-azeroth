@@ -2,113 +2,134 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="HordesOfAzeroth.Launcher.App"
              RequestedThemeVariant="Dark">
+    <!--
+        Wild Cards' look: gold on midnight, like the gold frames on the card art.
+        The Play button is a dark card with a gold frame and corner marks.
+    -->
     <Application.Resources>
         <ResourceDictionary>
-            <SolidColorBrush x:Key="Background" Color="#110C0C" />
-            <SolidColorBrush x:Key="Bar" Color="#160F0E" />
-            <SolidColorBrush x:Key="Card" Color="#E0140C0B" />
-            <SolidColorBrush x:Key="MenuBackground" Color="#1E1514" />
-            <SolidColorBrush x:Key="Hover" Color="#2C1E1C" />
-            <SolidColorBrush x:Key="Line" Color="#1AFFAA8C" />
-            <SolidColorBrush x:Key="Text" Color="#F0E4DC" />
-            <SolidColorBrush x:Key="Muted" Color="#A8928A" />
-            <SolidColorBrush x:Key="Accent" Color="#F0C060" />
-            <SolidColorBrush x:Key="Ok" Color="#7CCF5A" />
-            <SolidColorBrush x:Key="Problem" Color="#FF7A5C" />
-            <SolidColorBrush x:Key="NoteOldValue" Color="#D99482" />
-            <SolidColorBrush x:Key="NoteNewValue" Color="#9CC47E" />
-            <SolidColorBrush x:Key="Track" Color="#1FFFBEA0" />
-            <SolidColorBrush x:Key="DiscordBlurple" Color="#5865F2" />
-            <SolidColorBrush x:Key="DiscordBlurpleHover" Color="#6D78F5" />
-            <SolidColorBrush x:Key="CoffeeYellow" Color="#FFDD00" />
-            <SolidColorBrush x:Key="CoffeeYellowHover" Color="#FFE53D" />
-            <LinearGradientBrush x:Key="Primary" StartPoint="0%,0%" EndPoint="0%,100%">
-                <GradientStop Color="#B8322A" Offset="0" />
-                <GradientStop Color="#7C1A14" Offset="1" />
+            <SolidColorBrush x:Key="Background" Color="#07090F" />
+            <SolidColorBrush x:Key="Bar" Color="#0D1019" />
+            <SolidColorBrush x:Key="Card" Color="#F20C101B" />
+            <SolidColorBrush x:Key="MenuBackground" Color="#111522" />
+            <SolidColorBrush x:Key="Hover" Color="#1A2033" />
+            <SolidColorBrush x:Key="Line" Color="#38E2B654" />
+            <SolidColorBrush x:Key="Text" Color="#EEE7D7" />
+            <SolidColorBrush x:Key="Muted" Color="#8F94A8" />
+            <SolidColorBrush x:Key="Accent" Color="#F2C96B" />
+            <SolidColorBrush x:Key="Gold" Color="#E6BE62" />
+            <SolidColorBrush x:Key="Ok" Color="#6CCB86" />
+            <SolidColorBrush x:Key="Warn" Color="#E8B25A" />
+            <SolidColorBrush x:Key="Problem" Color="#FF7F6B" />
+            <SolidColorBrush x:Key="NoteOldValue" Color="#C9928A" />
+            <SolidColorBrush x:Key="NoteNewValue" Color="#A3CC8E" />
+            <SolidColorBrush x:Key="Track" Color="#1FF2C96B" />
+            <LinearGradientBrush x:Key="GoldText" StartPoint="0%,0%" EndPoint="0%,100%">
+                <GradientStop Color="#FFF1C6" Offset="0" />
+                <GradientStop Color="#F2C96B" Offset="0.5" />
+                <GradientStop Color="#C28C30" Offset="1" />
             </LinearGradientBrush>
-            <LinearGradientBrush x:Key="PrimaryHover" StartPoint="0%,0%" EndPoint="0%,100%">
-                <GradientStop Color="#CC3E34" Offset="0" />
-                <GradientStop Color="#8E2018" Offset="1" />
+            <LinearGradientBrush x:Key="GoldEdge" StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Color="#FBE4A2" Offset="0" />
+                <GradientStop Color="#C8963A" Offset="0.5" />
+                <GradientStop Color="#F2D07A" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="PlayFace" StartPoint="0%,0%" EndPoint="0%,100%">
+                <GradientStop Color="#1B2236" Offset="0" />
+                <GradientStop Color="#0C101D" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="PlayFaceHover" StartPoint="0%,0%" EndPoint="0%,100%">
+                <GradientStop Color="#252E48" Offset="0" />
+                <GradientStop Color="#111628" Offset="1" />
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="ProgressFill" StartPoint="0%,0%" EndPoint="100%,0%">
-                <GradientStop Color="#7C1A14" Offset="0" />
-                <GradientStop Color="#E0502A" Offset="0.7" />
-                <GradientStop Color="#F0C060" Offset="1" />
+                <GradientStop Color="#9A6E22" Offset="0" />
+                <GradientStop Color="#F2C96B" Offset="0.75" />
+                <GradientStop Color="#FFF1C4" Offset="1" />
             </LinearGradientBrush>
             <FontFamily x:Key="UiFont">Segoe UI, fonts:Inter#Inter</FontFamily>
 
+            <!-- Play, and the main button in dialogs: a dark card in a gold frame. -->
             <ControlTheme x:Key="PrimaryButton" TargetType="Button">
-                <Setter Property="Foreground" Value="#FFE8B0" />
-                <Setter Property="FontSize" Value="22" />
+                <Setter Property="Foreground" Value="{StaticResource GoldText}" />
+                <Setter Property="FontSize" Value="24" />
                 <Setter Property="FontWeight" Value="Bold" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Template">
                     <ControlTemplate>
                         <Panel>
-                            <Border Name="Face" CornerRadius="6" Background="{StaticResource Primary}" BoxShadow="0 2 12 0 #80000000" />
-                            <Border CornerRadius="6" BorderThickness="0,1,0,0" BorderBrush="#4DFFFFFF" />
+                            <Border CornerRadius="8" Background="#0C101D" BoxShadow="0 4 18 0 #B0000000" />
+                            <Border Name="Glow" CornerRadius="8" Opacity="0" Background="#0C101D" BoxShadow="0 0 26 2 #8CF2C96B">
+                                <Border.Transitions>
+                                    <Transitions>
+                                        <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+                                    </Transitions>
+                                </Border.Transitions>
+                            </Border>
+                            <Border Name="Face" CornerRadius="8" Background="{StaticResource PlayFace}" BorderBrush="{StaticResource GoldEdge}" BorderThickness="1.5" />
+                            <Border Margin="4" CornerRadius="5" BorderBrush="#4DF2C96B" BorderThickness="1" />
+                            <Path Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top" Data="M0,7 L0,0 L7,0" Stroke="{StaticResource Gold}" StrokeThickness="1.2" />
+                            <Path Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top" Data="M0,0 L7,0 L7,7" Stroke="{StaticResource Gold}" StrokeThickness="1.2" />
+                            <Path Margin="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Data="M0,0 L0,7 L7,7" Stroke="{StaticResource Gold}" StrokeThickness="1.2" />
+                            <Path Margin="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Data="M7,0 L7,7 L0,7" Stroke="{StaticResource Gold}" StrokeThickness="1.2" />
                             <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Panel>
                     </ControlTemplate>
                 </Setter>
-                <Style Selector="^:pointerover /template/ Border#Face">
-                    <Setter Property="Background" Value="{StaticResource PrimaryHover}" />
+                <Style Selector="^:pointerover /template/ Border#Glow">
+                    <Setter Property="Opacity" Value="1" />
                 </Style>
-                <Style Selector="^:disabled /template/ Border#Face">
-                    <Setter Property="Opacity" Value="0.45" />
+                <Style Selector="^:pointerover /template/ Border#Face">
+                    <Setter Property="Background" Value="{StaticResource PlayFaceHover}" />
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Face">
+                    <Setter Property="Background" Value="{StaticResource PlayFace}" />
                 </Style>
                 <Style Selector="^:disabled">
-                    <Setter Property="Foreground" Value="#C8B8A0" />
+                    <Setter Property="Opacity" Value="0.55" />
                     <Setter Property="Cursor" Value="Arrow" />
                 </Style>
             </ControlTheme>
 
+            <!-- The second button in dialogs. -->
             <ControlTheme x:Key="MoreButton" TargetType="Button">
                 <Setter Property="Foreground" Value="{StaticResource Text}" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Border Name="Face" CornerRadius="6" Background="#24181600" BorderThickness="1" BorderBrush="{StaticResource Line}">
+                        <Border Name="Face" CornerRadius="8" Background="Transparent" BorderThickness="1" BorderBrush="{StaticResource Line}">
                             <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </ControlTemplate>
                 </Setter>
                 <Style Selector="^:pointerover /template/ Border#Face">
                     <Setter Property="Background" Value="{StaticResource Hover}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Gold}" />
                 </Style>
             </ControlTheme>
 
-            <ControlTheme x:Key="DiscordButton" TargetType="Button">
+            <!-- Quiet buttons around the window's edge: Patch notes, settings, close. -->
+            <ControlTheme x:Key="GhostButton" TargetType="Button">
+                <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Padding" Value="10,7" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Border Name="Face" CornerRadius="6" Background="{StaticResource DiscordBlurple}">
+                        <Border Name="Face" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="Transparent"
+                                BorderThickness="1" BorderBrush="Transparent">
                             <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </ControlTemplate>
                 </Setter>
-                <Style Selector="^:pointerover /template/ Border#Face">
-                    <Setter Property="Background" Value="{StaticResource DiscordBlurpleHover}" />
+                <Style Selector="^:pointerover">
+                    <Setter Property="Foreground" Value="{StaticResource Text}" />
                 </Style>
-            </ControlTheme>
-
-            <ControlTheme x:Key="CoffeeButton" TargetType="Button">
-                <Setter Property="Foreground" Value="#0D0C22" />
-                <Setter Property="FontSize" Value="14" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Cursor" Value="Hand" />
-                <Setter Property="Focusable" Value="False" />
-                <Setter Property="Template">
-                    <ControlTemplate>
-                        <Border Name="Face" CornerRadius="6" Padding="14,0,16,0" Background="{StaticResource CoffeeYellow}" BoxShadow="0 2 10 0 #73000000">
-                            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter>
                 <Style Selector="^:pointerover /template/ Border#Face">
-                    <Setter Property="Background" Value="{StaticResource CoffeeYellowHover}" />
+                    <Setter Property="Background" Value="{StaticResource Hover}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Line}" />
                 </Style>
             </ControlTheme>
 
@@ -120,7 +141,7 @@
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Border Name="Face" CornerRadius="4" Background="Transparent" Padding="10,6">
+                        <Border Name="Face" CornerRadius="6" Background="Transparent" Padding="10,6">
                             <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </ControlTemplate>
@@ -143,7 +164,7 @@
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Border Background="Transparent" Padding="4,8">
+                        <Border Name="Face" CornerRadius="8" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="10,7">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Viewbox Width="15" Height="15" VerticalAlignment="Center">
                                     <Canvas Width="24" Height="24">
@@ -152,7 +173,7 @@
                                               Stroke="{TemplateBinding Foreground}" StrokeThickness="1.8" />
                                     </Canvas>
                                 </Viewbox>
-                                <TextBlock Name="Label" Text="{TemplateBinding Content}" Foreground="#D8C8BE" FontSize="13" VerticalAlignment="Center" />
+                                <TextBlock Name="Label" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="13" VerticalAlignment="Center" />
                                 <Path Data="M0,0 L8,0 L4,5 Z" Fill="{TemplateBinding Foreground}" VerticalAlignment="Center" Margin="0,1,0,0" />
                             </StackPanel>
                         </Border>
@@ -161,27 +182,9 @@
                 <Style Selector="^:pointerover">
                     <Setter Property="Foreground" Value="{StaticResource Text}" />
                 </Style>
-                <Style Selector="^:pointerover /template/ TextBlock#Label">
-                    <Setter Property="Foreground" Value="{StaticResource Text}" />
-                </Style>
-            </ControlTheme>
-
-            <ControlTheme x:Key="AccountPill" TargetType="Button">
-                <Setter Property="Foreground" Value="{StaticResource Text}" />
-                <Setter Property="Cursor" Value="Hand" />
-                <Setter Property="Focusable" Value="False" />
-                <Setter Property="Template">
-                    <ControlTemplate>
-                        <Border Name="Face" Height="32" CornerRadius="16" Padding="5,0,12,0" Background="#1E1514" BorderThickness="1" BorderBrush="{StaticResource Line}">
-                            <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter>
                 <Style Selector="^:pointerover /template/ Border#Face">
                     <Setter Property="Background" Value="{StaticResource Hover}" />
-                </Style>
-                <Style Selector="^:disabled">
-                    <Setter Property="Opacity" Value="0.5" />
+                    <Setter Property="BorderBrush" Value="{StaticResource Line}" />
                 </Style>
             </ControlTheme>
 
@@ -193,31 +196,12 @@
                 <Setter Property="Padding" Value="0" />
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <TextBlock Name="Label" Text="{TemplateBinding Content}" TextDecorations="Underline"
+                        <TextBlock Name="Label" Text="{TemplateBinding Content}"
                                    Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" />
                     </ControlTemplate>
                 </Setter>
                 <Style Selector="^:pointerover">
-                    <Setter Property="Foreground" Value="{StaticResource Text}" />
-                </Style>
-            </ControlTheme>
-
-            <ControlTheme x:Key="ChoiceCard" TargetType="RadioButton">
-                <Setter Property="Foreground" Value="{StaticResource Text}" />
-                <Setter Property="Cursor" Value="Hand" />
-                <Setter Property="Template">
-                    <ControlTemplate>
-                        <Border Name="Face" CornerRadius="6" Padding="12,10" Background="#24181600" BorderThickness="1" BorderBrush="{StaticResource Line}">
-                            <ContentPresenter Content="{TemplateBinding Content}" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter>
-                <Style Selector="^:pointerover /template/ Border#Face">
-                    <Setter Property="Background" Value="{StaticResource Hover}" />
-                </Style>
-                <Style Selector="^:checked /template/ Border#Face">
-                    <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-                    <Setter Property="Background" Value="{StaticResource Hover}" />
+                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
                 </Style>
             </ControlTheme>
         </ResourceDictionary>
@@ -229,9 +213,9 @@
             <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         </Style>
         <Style Selector="ProgressBar.thin">
-            <Setter Property="Height" Value="6" />
-            <Setter Property="MinHeight" Value="6" />
-            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Height" Value="4" />
+            <Setter Property="MinHeight" Value="4" />
+            <Setter Property="CornerRadius" Value="2" />
             <Setter Property="Background" Value="{StaticResource Track}" />
             <Setter Property="Foreground" Value="{StaticResource ProgressFill}" />
         </Style>
@@ -239,14 +223,14 @@
             <Setter Property="Background" Value="{StaticResource MenuBackground}" />
             <Setter Property="BorderBrush" Value="{StaticResource Line}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="0,6" />
             <Setter Property="FontSize" Value="13" />
         </Style>
         <Style Selector="ContextMenu MenuItem">
             <Setter Property="Foreground" Value="{StaticResource Text}" />
             <Setter Property="Padding" Value="16,7" />
-            <Setter Property="MinWidth" Value="300" />
+            <Setter Property="MinWidth" Value="280" />
         </Style>
         <Style Selector="ContextMenu MenuItem:pointerover /template/ Border#PART_LayoutRoot">
             <Setter Property="Background" Value="{StaticResource Hover}" />

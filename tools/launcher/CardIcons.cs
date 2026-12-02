@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using BonkTelegraphs;
 
 namespace HordesOfAzeroth.Launcher
 {
@@ -14,16 +15,19 @@ namespace HordesOfAzeroth.Launcher
     // same for a development tree).
     static class CardIcons
     {
-        public static string SourceFile(string root) => Path.Combine(root, "server", "data", "5875", "dbc", "SpellIcon.dbc");
+        const string SourceFile = @"DBFilesClient\SpellIcon.dbc";
         public static string TargetFile(string root) => Path.Combine(root, "Interface", "AddOns", "WildCards", "WCIcons.lua");
 
-        public static void Build(string root)
+        // dataDir: the World of Warcraft folder's Data, read straight from its MPQs
+        // as the game sees them (patches first).
+        public static void Build(string root, string dataDir)
         {
-            string source = SourceFile(root);
-            if (!File.Exists(source))
-                throw new InvalidOperationException(Loc.T("SpellIcon.dbc is missing; the maps step reads it from your game files."));
-
-            byte[] data = File.ReadAllBytes(source);
+            byte[] data = null;
+            if (Directory.Exists(dataDir))
+                using (ClientData client = new ClientData(dataDir, Kit.OwnPatches))
+                    data = client.Read(SourceFile);
+            if (data == null)
+                throw new InvalidOperationException(Loc.T("SpellIcon.dbc isn't in your World of Warcraft folder's Data (dbc.MPQ). Check that it is World of Warcraft 1.12.1."));
             if (data.Length < 20 || Encoding.ASCII.GetString(data, 0, 4) != "WDBC")
                 throw new InvalidOperationException("SpellIcon.dbc isn't a DBC file.");
             int records = BitConverter.ToInt32(data, 4);

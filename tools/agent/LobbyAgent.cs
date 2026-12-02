@@ -9,30 +9,24 @@ namespace WildCards.Agent
     // The local API the client calls (crates/wildcards/src/lobby.rs): plain
     // HTTP/1.0 on 127.0.0.1, answers as tab-separated lines. Every call must
     // carry the launch secret in X-WC-Secret, and calls from a browser (any
-    // Origin header) are refused, so a web page can't host or join for you.
+    // Origin header) are refused, so a web page can't log in for you.
     //
-    //   GET  /status                       state <idle|hosting|joined> [<lobby> <address>]
-    //   GET  /host                         LobbyHost.Describe lines
-    //   POST /host/open    password max name
-    //   POST /host/close
-    //   POST /host/kick    id
-    //   POST /host/ban     id      /host/unban id
-    //   POST /host/cohost  id on [tabs]
-    //   POST /join         code password name [account]  -> joined <address> <token> <user> <password> <lobby>
+    //   GET  /status                       state <idle|joined> [<server name> <address>]
+    //   POST /join         code account password  -> joined <address> <token> <user> <password> <server name> server
     //   POST /join/leave
-    //   POST /join/signup  code                -> opens a server's sign-up page in the browser
+    //
+    // code is the server's web address (the launcher's WC_SERVER); the game's
+    // login screen calls /join when you press Login (lobby.rs GLUE_HOOKS).
     sealed class LobbyAgent : IDisposable
     {
         readonly AgentOptions m_options;
-        readonly LobbyHost m_host;
         readonly LobbyJoin m_join;
         readonly CancellationTokenSource m_stop = new CancellationTokenSource();
         TcpListener m_listener;
 
-        public LobbyAgent(AgentOptions options, LobbyHost host, LobbyJoin join)
+        public LobbyAgent(AgentOptions options, LobbyJoin join)
         {
             m_options = options;
-            m_host = host;
             m_join = join;
         }
 
@@ -127,34 +121,13 @@ namespace WildCards.Agent
             {
                 case "GET /status":
                     if (m_join.JoinedAddress != null)
-                        return (200, $"state\tjoined\t{m_join.JoinedLobby}\t{m_join.JoinedAddress}\n");
-                    return (200, $"state\t{(m_host.Hosting ? "hosting" : "idle")}\n");
-                case "GET /host":
-                    return (200, await m_host.DescribeAsync());
-                case "POST /host/open":
-                    if (m_join.JoinedAddress != null)
-                        throw new InvalidOperationException("Leave your friend's world before hosting your own.");
-                    return (200, await m_host.OpenAsync(Field("password"), int.TryParse(Field("max"), out int max) ? max : 0, Field("name")));
-                case "POST /host/close":
-                    await m_host.CloseAsync();
-                    return (200, await m_host.DescribeAsync());
-                case "POST /host/kick":
-                    return (200, await m_host.KickAsync(Field("id")));
-                case "POST /host/ban":
-                    return (200, await m_host.BanAsync(Field("id"), true));
-                case "POST /host/unban":
-                    return (200, await m_host.BanAsync(Field("id"), false));
-                case "POST /host/cohost":
-                    return (200, await m_host.CoHostAsync(Field("id"), Field("on") == "1", request.Fields.ContainsKey("tabs") ? Field("tabs") : null));
+                        return (200, $"state\tjoined\t{m_join.JoinedServer}\t{m_join.JoinedAddress}\n");
+                    return (200, "state\tidle\n");
                 case "POST /join":
-                    if (m_host.Hosting && !m_host.ServerMode)
-                        throw new InvalidOperationException("Stop hosting before joining a friend's world.");
-                    return (200, await m_join.JoinAsync(Field("code"), Field("password"), Field("name"), Field("account")));
+                    return (200, await m_join.JoinAsync(Field("code"), Field("account"), Field("password")));
                 case "POST /join/leave":
                     m_join.Leave();
                     return (200, "state\tidle\n");
-                case "POST /join/signup":
-                    return (200, await m_join.OpenSignUpAsync(Field("code")));
                 default:
                     return (404, "No such call.");
             }

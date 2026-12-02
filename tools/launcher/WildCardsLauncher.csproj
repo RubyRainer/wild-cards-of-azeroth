@@ -2,9 +2,9 @@
 
   <!--
     The Wild Cards of Azeroth launcher (a fork of Hordes of Azeroth's): installs
-    the game into a copy of World of Warcraft 1.12.1, runs the local world and
-    the lobby (hosting your world, joining friends'), starts the client and
-    updates everything from the project's GitHub releases.
+    the game next to a copy of World of Warcraft 1.12.1, starts it on the Wild
+    Cards server (the agent in tools\agent carries its login and connection)
+    and updates everything from the project's GitHub releases.
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -15,7 +15,7 @@
     <AssemblyName>WildCardsLauncher</AssemblyName>
     <RootNamespace>HordesOfAzeroth.Launcher</RootNamespace>
     <Product>Wild Cards of Azeroth</Product>
-    <Version>0.5.1</Version>
+    <Version>0.6.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
@@ -64,17 +64,14 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.22" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.22" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
-    <PackageReference Include="Mono.Nat" Version="3.0.4" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- TelegraphKit's file helpers (case-insensitive game paths, MPQ and DBC reading). -->
     <Compile Include="..\telegraphs\*.cs" Exclude="..\telegraphs\Program.cs" LinkBase="Telegraphs" />
-    <!-- The Wild Cards lobby (tools\agent), run inside the launcher. -->
+    <!-- The agent (tools\agent): logs the game in to the server, run inside the launcher. -->
     <Compile Include="..\agent\Lobby*.cs;..\agent\AgentShared.cs" LinkBase="Lobby" />
     <AvaloniaResource Include="art\background.jpg" />
-    <!-- The server website's header art (tools\agent\LobbyServer.cs). -->
-    <EmbeddedResource Include="art\background.jpg" LogicalName="WildCards.background.jpg" />
     <AvaloniaResource Include="art\icon.ico" />
     <AvaloniaResource Include="art\icon.png" />
   </ItemGroup>

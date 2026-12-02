@@ -17,16 +17,17 @@ namespace HordesOfAzeroth.Launcher
         readonly GameFolder m_folder;
         StreamWriter m_log;
         Process m_started;
-        Account m_account;
 
         public GameClient(GameFolder folder)
         {
             m_folder = folder;
         }
 
-        // The lobby's local API (hosting and joining from inside the game).
+        // The launcher's agent (tools\agent): the login screen asks it to log in to
+        // Server through the server's tunnel.
         public string LobbySecret { get; set; } = "";
         public int LobbyPort { get; set; } = 3727;
+        public string Server { get; set; } = "";
 
         string RealmName => new UpdateCheck(m_folder).LoadCached()?.RealmName ?? "Wild Cards";
 
@@ -38,14 +39,10 @@ namespace HordesOfAzeroth.Launcher
 
         public bool UseDirectX12 { get; set; }
 
-        public void Prepare(Account account)
+        public void Prepare()
         {
             if (!File.Exists(m_folder.GameExe))
-                throw new FileNotFoundException(Loc.T("{0} is missing. {1}", m_folder.GameExeName, LocalServer.RepairAdvice));
-
-            // The client logs in by itself with this account (WOW_USER and WOW_PASS
-            // at start, below), on the stock login screens.
-            m_account = account;
+                throw new FileNotFoundException(Loc.T("{0} is missing. Choose Repair the game in the ⚙ menu.", m_folder.GameExeName));
 
             ClearObjectCache();
             InstallAddon();
@@ -207,17 +204,15 @@ namespace HordesOfAzeroth.Launcher
                 RedirectStandardError = true,
                 CreateNoWindow = true,
             };
+            // No WOW_USER or WOW_PASS: the game opens on its login screen, and Login
+            // there logs in to the server (crates/wildcards/src/lobby.rs).
             info.EnvironmentVariables["WOW_DATA"] = m_folder.Data;
-            info.EnvironmentVariables["WOW_HOST"] = "127.0.0.1";
             info.EnvironmentVariables["BENILLA_HOME"] = m_folder.ClientState;
-            if (m_account != null)
-            {
-                info.EnvironmentVariables["WOW_USER"] = m_account.Login;
-                info.EnvironmentVariables["WOW_PASS"] = m_account.Password;
-                info.EnvironmentVariables["WOW_ALLOW_ACCOUNT"] = "1";
-            }
+            foreach (string name in new[] { "WOW_HOST", "WOW_USER", "WOW_PASS", "WOW_ALLOW_ACCOUNT" })
+                info.EnvironmentVariables.Remove(name);
             info.EnvironmentVariables["WC_AGENT_SECRET"] = LobbySecret ?? "";
             info.EnvironmentVariables["WC_AGENT_PORT"] = LobbyPort.ToString();
+            info.EnvironmentVariables["WC_SERVER"] = Server ?? "";
             if (UseDirectX12 && Platform.IsWindows)
                 info.EnvironmentVariables["WGPU_BACKEND"] = "dx12";
             Directory.CreateDirectory(Path.GetDirectoryName(m_folder.ClientLog));
@@ -298,7 +293,5 @@ namespace HordesOfAzeroth.Launcher
             {
             }
         }
-
-        static string LuaString(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
     }
 }

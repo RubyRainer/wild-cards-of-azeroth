@@ -43,24 +43,17 @@ namespace HordesOfAzeroth.Launcher
         public string CopyTo;
     }
 
-    sealed class NavGroup
-    {
-        public string Name;
-        public PackageEntry Download;
-        public List<string> WholeMaps = new List<string>();
-        public List<KeyValuePair<string, string>> Tiles = new List<KeyValuePair<string, string>>();
-    }
-
     sealed class Manifest
     {
         public GameVersion Version;
         public long DownloadSize;
         public string RealmName = "Wild Cards";
+        // The Wild Cards server everyone plays on ("server" in config/release.json).
+        public string Server = UpdateCheck.DefaultServer;
         public List<string> ClientDlls = new List<string>();
         public List<ReleaseNote> Notes = new List<ReleaseNote>();
         public List<PackageEntry> Packages = new List<PackageEntry>();
         public List<ThirdPartyEntry> ThirdParty = new List<ThirdPartyEntry>();
-        public List<NavGroup> NavGroups = new List<NavGroup>();
     }
 
     sealed class UpdateCheck
@@ -69,6 +62,8 @@ namespace HordesOfAzeroth.Launcher
             .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
             .OfType<System.Reflection.AssemblyMetadataAttribute>()
             .FirstOrDefault(a => a.Key == "Repository")?.Value ?? "jonhaldors/hordes-of-azeroth";
+
+        public const string DefaultServer = "play.cutieruby.xyz";
 
         static string ManifestUrl => $"https://github.com/{Repository}/releases/latest/download/{Platform.ManifestName}";
 
@@ -112,20 +107,6 @@ namespace HordesOfAzeroth.Launcher
             catch (Exception e) when (e is IOException || e is ArgumentException || e is InvalidOperationException || e is System.Text.Json.JsonException)
             {
                 return null;
-            }
-        }
-
-        public void PublishLatestVersion(Manifest manifest)
-        {
-            GameVersion installed = m_folder.InstalledVersion;
-            if (manifest?.Version != null && manifest.Version.IsNewerThan(installed))
-            {
-                Directory.CreateDirectory(m_folder.ServerRun);
-                File.WriteAllText(m_folder.LatestVersionFile, manifest.Version.Full + "\n");
-            }
-            else if (File.Exists(m_folder.LatestVersionFile))
-            {
-                File.Delete(m_folder.LatestVersionFile);
             }
         }
 
@@ -173,33 +154,12 @@ namespace HordesOfAzeroth.Launcher
                         CopyTo = install != null && install.TryGetValue("copyTo", out object copy) ? copy as string : null,
                     });
                 }
-            if (root.TryGetValue("navTiles", out object navTiles) && navTiles is object[] groups)
-                foreach (Dictionary<string, object> group in groups.OfType<Dictionary<string, object>>())
-                {
-                    NavGroup navGroup = new NavGroup { Name = group["name"] as string };
-                    if (group.TryGetValue("download", out object download) && download is Dictionary<string, object> pack)
-                        navGroup.Download = new PackageEntry
-                        {
-                            Name = navGroup.Name,
-                            Url = pack["url"] as string,
-                            Sha256 = pack["sha256"] as string,
-                            Size = Convert.ToInt64(pack["size"]),
-                            ContentHash = pack["contentHash"] as string,
-                        };
-                    if (group["maps"] is Dictionary<string, object> maps)
-                        foreach (KeyValuePair<string, object> map in maps)
-                        {
-                            if (map.Value is string)
-                                navGroup.WholeMaps.Add(map.Key);
-                            else if (map.Value is object[] tiles)
-                                navGroup.Tiles.AddRange(tiles.OfType<string>().Select(t => new KeyValuePair<string, string>(map.Key, t)));
-                        }
-                    manifest.NavGroups.Add(navGroup);
-                }
             if (root.TryGetValue("clientDlls", out object dlls) && dlls is object[] dllList)
                 manifest.ClientDlls.AddRange(dllList.OfType<string>());
             if (root.TryGetValue("realmName", out object realm) && realm is string realmName)
                 manifest.RealmName = realmName;
+            if (root.TryGetValue("server", out object server) && server is string serverName && serverName.Trim().Length > 0)
+                manifest.Server = serverName.Trim();
             return manifest;
         }
 

@@ -13,7 +13,7 @@ namespace HordesOfAzeroth.Launcher
         const long MaxBytesPerFile = 2 * 1024 * 1024;
         const int NewestCrashes = 3;
         static readonly string[] SkippedLogs = { "Chat.log", "WoWChatLog.txt" };
-        static readonly string[] GamePrograms = { "mangosd.exe", "realmd.exe", "mariadbd.exe", "WildCardsOfAzeroth.exe", "WildCardsLauncher.exe", "WoW.exe" };
+        static readonly string[] GamePrograms = { "WildCardsOfAzeroth.exe", "WildCardsLauncher.exe", "WoW.exe" };
         static readonly string[] PrivateEventLines = { "User:", "User Name:", "Computer:" };
         const int NewestCrashEvents = 10;
 
@@ -32,12 +32,6 @@ namespace HordesOfAzeroth.Launcher
             using (ZipArchive archive = ZipFile.Open(zip, ZipArchiveMode.Create))
             {
                 AddText(archive, "about.txt", About(folder, reason));
-                foreach (string file in Logs(folder.ServerLogs, "*.log"))
-                    AddTail(archive, "server/" + Path.GetFileName(file), file);
-                foreach (string file in Logs(folder.ServerLogs, "*.dmp").Where(dump => new FileInfo(dump).Length <= MaxBytesPerFile))
-                    AddTail(archive, "server/" + Path.GetFileName(file), file);
-                foreach (string file in Logs(folder.MariaDbData, "*.err"))
-                    AddTail(archive, "server/mariadb/" + Path.GetFileName(file), file);
                 foreach (string file in Logs(Path.Combine(folder.Root, "Logs"), "*.*"))
                     AddTail(archive, "client/" + Path.GetFileName(file), file);
                 foreach (string file in NewestCrashFiles(folder))

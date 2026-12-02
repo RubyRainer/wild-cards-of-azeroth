@@ -308,9 +308,7 @@ SlashCmdList["WILDCARDS"] = function(message)
     elseif command == "autobar off" or command == "autobar on" then
         WildCardsDB.autoBar = command == "autobar on"
         WC.Print("New abilities " .. (WildCardsDB.autoBar and "go onto your action bar." or "stay in your spellbook."))
-    elseif command == "lobby" or command == "host" or command == "join" then
-        if WC.ToggleLobby then WC.ToggleLobby() end
-    elseif command == "gm" then
+    elseif command == "gm" or command == "lobby" then
         if WC.ToggleGMMenu then WC.ToggleGMMenu() end
     elseif command == "bars unlock" then
         if WC.SetBarsLocked then WC.SetBarsLocked(false) end
@@ -321,7 +319,7 @@ SlashCmdList["WILDCARDS"] = function(message)
     elseif command == "bars hide" or command == "bars show" then
         if WC.ShowBars then WC.ShowBars(command == "bars show") end
     else
-        WC.Print("/wc - your card pick   /wc deck - your cards   /wc book - the card book   /wc stats - stat cards   /wc lobby - host or join   /wc gm - GM menu (host)   /wc bars unlock|lock|reset|hide|show   /wc autobar on|off")
+        WC.Print("/wc - your card pick   /wc deck - your cards   /wc book - the card book   /wc stats - stat cards   /wc gm - GM menu (host and co-hosts)   /wc bars unlock|lock|reset|hide|show   /wc autobar on|off")
     end
 end
 

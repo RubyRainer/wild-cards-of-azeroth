@@ -16,20 +16,19 @@ namespace HordesOfAzeroth.Launcher
 
         static Mutex s_single;
 
-        // Another launcher was started while this one runs; true when it was started
-        // with --server (the desktop icon), to start the server.
-        public static event Action<bool> LaunchRequested;
-
-        const string StartServerRequest = "server";
-
-        // Started at Windows sign-in to run the server (ServerMode.cs): stay in the tray.
-        public static bool StartedForServer { get; private set; }
+        // Another launcher was started while this one runs: show this one.
+        public static event Action LaunchRequested;
 
         [STAThread]
         static int Main(string[] args)
         {
-            if (Array.IndexOf(args, "--coop-agent") >= 0)
-                return RunCoopAgent();
+            // Wild Cards 0.5's server mode started the launcher at Windows sign-in with
+            // --server. Players don't run servers any more: forget that and stay closed.
+            if (Array.IndexOf(args, "--server") >= 0)
+            {
+                OldWorld.ForgetServerAtSignIn();
+                return 0;
+            }
             int source = Array.IndexOf(args, "--source");
             if (source >= 0 && source + 1 < args.Length)
                 UpdateCheck.LocalSource = args[source + 1];
@@ -41,11 +40,10 @@ namespace HordesOfAzeroth.Launcher
                 if (File.Exists(Path.Combine(files, Platform.ManifestName)))
                     UpdateCheck.LocalSource = files;
             }
-            StartedForServer = Array.IndexOf(args, "--server") >= 0;
             s_single = new Mutex(true, InstanceName, out bool first);
             if (!first && !OwnAfterRestart())
             {
-                AskRunningLauncher(StartedForServer ? StartServerRequest : "show");
+                AskRunningLauncher();
                 return 0;
             }
             AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashReports.RecordLauncherCrash(e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString()));
@@ -58,15 +56,6 @@ namespace HordesOfAzeroth.Launcher
             {
                 s_single.Dispose();
             }
-        }
-
-        static int RunCoopAgent()
-        {
-            using CoopAgent agent = new CoopAgent(GameFolder.Find());
-            agent.Start();
-            Console.WriteLine("Co-op agent running.");
-            Thread.Sleep(Timeout.Infinite);
-            return 0;
         }
 
         public static AppBuilder BuildAvaloniaApp() =>
@@ -84,9 +73,7 @@ namespace HordesOfAzeroth.Launcher
             }
         }
 
-        // One line, "show" or "server". Older launchers connect and write nothing, which
-        // means show.
-        static void AskRunningLauncher(string request)
+        static void AskRunningLauncher()
         {
             try
             {
@@ -94,7 +81,7 @@ namespace HordesOfAzeroth.Launcher
                 {
                     pipe.Connect(ShowConnectMs);
                     using (StreamWriter writer = new StreamWriter(pipe))
-                        writer.WriteLine(request);
+                        writer.WriteLine("show");
                 }
             }
             catch (Exception e) when (e is TimeoutException || e is IOException || e is ObjectDisposedException)
@@ -113,19 +100,7 @@ namespace HordesOfAzeroth.Launcher
                         using (NamedPipeServerStream pipe = new NamedPipeServerStream(ShowPipe, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
                         {
                             await pipe.WaitForConnectionAsync();
-                            string request = null;
-                            using (StreamReader reader = new StreamReader(pipe))
-                            using (CancellationTokenSource timeout = new CancellationTokenSource(ShowConnectMs))
-                            {
-                                try
-                                {
-                                    request = await reader.ReadLineAsync(timeout.Token);
-                                }
-                                catch (OperationCanceledException)
-                                {
-                                }
-                            }
-                            LaunchRequested?.Invoke(request?.Trim() == StartServerRequest);
+                            LaunchRequested?.Invoke();
                         }
                     }
                     catch (IOException)

@@ -43,7 +43,6 @@ namespace HordesOfAzeroth.Launcher
     {
         public const string StockClientMd5 = "CCF83146DBB3D10EF826AA4DE178A5BE";
         const string LauncherPackage = "launcher";
-        const string WorldPackage = "world-db";
         const string SpellEffectsPackage = "telegraphkit";
         const string SpellEffectsApplied = "spell-effects";
         const string RetiredPatchApplied = "retired-patch";
@@ -55,43 +54,32 @@ namespace HordesOfAzeroth.Launcher
             Path.Combine("Interface", "AddOns", "HordesOfAzeroth", "Textures", "PlayerFrameNoPower.tga"),
         };
 
-        static readonly Dictionary<string, string[]> MigrationDatabases = new Dictionary<string, string[]>
-        {
-            // Wild Cards: Classes keeps its characters in characters2, with the same tables.
-            ["characters"] = new[] { "characters", "characters2" },
-            ["logon"] = new[] { "realmd" },
-            ["logs"] = new[] { "logs" },
-        };
-
-        // The class realm (Wild Cards: Classes): its realm list row and world port.
-        const string ClassRealmName = "Wild Cards: Classes";
-        const int ClassRealmPort = 8086;
-
         public static readonly string[] Steps =
         {
             Loc.Key("Download the game files"),
             Loc.Key("Set up the game"),
-            Loc.Key("Read the maps"),
             Loc.Key("Build the card icons"),
-            Loc.Key("Set up the database"),
         };
 
         readonly GameFolder m_folder;
-        readonly LocalServer m_server;
+        readonly OldWorld m_oldWorld;
 
-        public Installer(GameFolder folder, LocalServer server)
+        public Installer(GameFolder folder)
         {
             m_folder = folder;
-            m_server = server;
+            m_oldWorld = new OldWorld(folder);
         }
+
+        // 0.5's own world is still on this PC (the update removes it).
+        public bool HasOldWorld => m_oldWorld.Exists;
+
+        // Where the update put the backup of 0.5's own world, if it had one.
+        public string OldWorldBackup { get; private set; }
 
         string StateFile => Path.Combine(m_folder.LauncherData, "install-steps.txt");
         string PackagesFile => Path.Combine(m_folder.LauncherData, "packages.txt");
         string AppliedFile => Path.Combine(m_folder.LauncherData, "packages-applied.txt");
         string Downloads => Path.Combine(m_folder.LauncherData, "downloads");
-        string DataDir => Path.Combine(m_folder.Server, "data");
-        string SqlDir => Path.Combine(m_folder.Server, "sql");
-        string WorldSql => Path.Combine(SqlDir, "world.sql");
         string PendingVersion => Path.Combine(m_folder.LauncherData, "VERSION.pending");
 
         void FinishVersion()
@@ -126,47 +114,40 @@ namespace HordesOfAzeroth.Launcher
                 return BitConverter.ToString(md5.ComputeHash(stream)).Replace("-", "") == StockClientMd5;
         }
 
-        public static readonly string[] UpdateSteps =
+        static readonly string RetireStep = Loc.Key("Back up and remove the old world");
+
+        static readonly string[] PlainUpdateSteps =
         {
-            Loc.Key("Back up your characters"),
             Loc.Key("Download the update"),
             Loc.Key("Set up the game"),
             Loc.Key("Rebuild the card icons"),
-            Loc.Key("Update the database"),
         };
+
+        // Updating from 0.5 first backs up and removes that version's own world.
+        public string[] UpdateSteps => m_oldWorld.Exists ? new[] { RetireStep }.Concat(PlainUpdateSteps).ToArray() : PlainUpdateSteps;
 
         public static readonly string[] RepairSteps =
         {
             Loc.Key("Check the game files"),
             Loc.Key("Download the missing files"),
             Loc.Key("Set up the game"),
-            Loc.Key("Read the maps"),
             Loc.Key("Rebuild the card icons"),
-            Loc.Key("Check the database"),
         };
 
         static readonly Dictionary<string, string> StepsInProgress = new Dictionary<string, string>
         {
             { "Check the game files", Loc.Key("Checking the game files") },
             { "Download the missing files", Loc.Key("Downloading the missing files") },
-            { "Check the database", Loc.Key("Checking the database") },
             { "Download the game files", Loc.Key("Downloading the game files") },
             { "Set up the game", Loc.Key("Setting up the game") },
-            { "Read the maps", Loc.Key("Reading the maps") },
             { "Build the card icons", Loc.Key("Building the card icons") },
-            { "Set up the database", Loc.Key("Setting up the database") },
-            { "Back up your characters", Loc.Key("Backing up your characters") },
+            { "Back up and remove the old world", Loc.Key("Backing up and removing the old world") },
             { "Download the update", Loc.Key("Downloading the update") },
             { "Rebuild the card icons", Loc.Key("Rebuilding the card icons") },
-            { "Update the database", Loc.Key("Updating the database") },
         };
 
         public static string InProgress(string step) =>
             step != null && StepsInProgress.TryGetValue(step, out string doing) ? doing : step;
-
-        const int BackupsKept = 3;
-
-        string Backups => Path.Combine(m_folder.LauncherData, "backups");
 
         public HashSet<string> ChangedPackages(Manifest manifest)
         {
@@ -180,30 +161,22 @@ namespace HordesOfAzeroth.Launcher
         {
             RefuseDevelopmentTree();
             bool launcherChanged = LauncherOutdated(manifest);
-            string from = "Patch " + (m_folder.InstalledVersion?.Display ?? "unknown");
-            try
+            if (m_oldWorld.Exists)
             {
-                progress.Report(new InstallProgress { Step = UpdateSteps[0] });
-                await BackUpAsync(from, cancel);
-
-                progress.Report(new InstallProgress { Step = UpdateSteps[1] });
-                await DownloadAsync(await PackagesToFetchAsync(manifest, true, false, _ => { }), MissingThirdParty(manifest), progress, UpdateSteps[1], cancel);
-
-                progress.Report(new InstallProgress { Step = UpdateSteps[2] });
-                SetUpGame(manifest);
-
-                progress.Report(new InstallProgress { Step = UpdateSteps[3] });
-                if (!SpellEffectsBuilt())
-                    await BuildSpellEffectsAsync(cancel);
-
-                progress.Report(new InstallProgress { Step = UpdateSteps[4] });
-                await EnsureDatabaseAsync(manifest, false, progress, UpdateSteps[4], cancel);
-                FinishVersion();
+                progress.Report(new InstallProgress { Step = RetireStep });
+                OldWorldBackup = await m_oldWorld.RetireAsync(detail => progress.Report(new InstallProgress { Step = RetireStep, Detail = detail }), cancel);
             }
-            finally
-            {
-                await m_server.StopAsync();
-            }
+
+            progress.Report(new InstallProgress { Step = PlainUpdateSteps[0] });
+            await DownloadAsync(await PackagesToFetchAsync(manifest, true, false, _ => { }), MissingThirdParty(manifest), progress, PlainUpdateSteps[0], cancel);
+
+            progress.Report(new InstallProgress { Step = PlainUpdateSteps[1] });
+            SetUpGame(manifest);
+
+            progress.Report(new InstallProgress { Step = PlainUpdateSteps[2] });
+            if (!SpellEffectsBuilt())
+                await BuildSpellEffectsAsync(cancel);
+            FinishVersion();
             return launcherChanged;
         }
 
@@ -229,61 +202,13 @@ namespace HordesOfAzeroth.Launcher
             progress.Report(new InstallProgress { Step = RepairSteps[2] });
             SetUpGame(manifest);
 
-            bool mapsMissing = !MapsRead;
-            if (mapsMissing)
+            if (thorough || !SpellEffectsBuilt())
             {
                 progress.Report(new InstallProgress { Step = RepairSteps[3], Fixing = true });
-                await ReadMapsAsync(progress, RepairSteps[3], cancel);
-            }
-
-            if (thorough || mapsMissing || !SpellEffectsBuilt())
-            {
-                progress.Report(new InstallProgress { Step = RepairSteps[4], Fixing = true });
                 await BuildSpellEffectsAsync(cancel);
             }
-
-            progress.Report(new InstallProgress { Step = RepairSteps[5] });
-            if (thorough && m_server.DatabaseExists)
-            {
-                progress.Report(new InstallProgress { Step = RepairSteps[5], Detail = Loc.T("backing up your characters") });
-                await BackUpAsync("Repair", cancel);
-            }
-            await EnsureDatabaseAsync(manifest, thorough, progress, RepairSteps[5], cancel);
             FinishVersion();
             return progress.FixedSomething;
-        }
-
-        public async Task ReloadWorldAsync(IProgress<InstallProgress> progress, CancellationToken cancel)
-        {
-            progress.Report(new InstallProgress { Step = RepairSteps[5], Fixing = true });
-            await m_server.StartDatabaseOnlyAsync(cancel);
-            await LoadWorldAsync(progress, RepairSteps[5]);
-        }
-
-        async Task BackUpAsync(string label, CancellationToken cancel)
-        {
-            await m_server.StartDatabaseOnlyAsync(cancel);
-            HashSet<string> present = new HashSet<string>(Lines(await m_server.QueryAsync("mysql", "SHOW DATABASES")), StringComparer.OrdinalIgnoreCase);
-            string[] databases = new[] { "characters", "characters2", "realmd" }.Where(present.Contains).ToArray();
-            if (databases.Length == 0)
-                return;
-            string folder = Path.Combine(Backups, $"{DateTime.Now:yyyy-MM-dd HHmmss} {label}");
-            Directory.CreateDirectory(folder);
-            await m_server.BackUpAsync(Path.Combine(folder, "characters and accounts.sql"), databases);
-            foreach (DirectoryInfo old in new DirectoryInfo(Backups).GetDirectories().OrderByDescending(d => d.Name).Skip(BackupsKept))
-                if (!await Folders.DeleteAsync(old.FullName, cancel))
-                    LauncherLog.Write(m_folder, $"An old backup couldn't be removed yet: {old.FullName}");
-        }
-
-        async Task ClearWorldDatabaseAsync()
-        {
-            string Listed(string type) => $"SELECT CONCAT('`', table_name, '`') FROM information_schema.tables WHERE table_schema = 'mangos' AND table_type = '{type}'";
-            List<string> views = Lines(await m_server.QueryAsync("mysql", Listed("VIEW"))).ToList();
-            if (views.Count > 0)
-                await m_server.QueryAsync("mangos", "DROP VIEW IF EXISTS " + string.Join(", ", views));
-            List<string> tables = Lines(await m_server.QueryAsync("mysql", Listed("BASE TABLE"))).ToList();
-            if (tables.Count > 0)
-                await m_server.QueryAsync("mangos", "SET FOREIGN_KEY_CHECKS = 0; DROP TABLE IF EXISTS " + string.Join(", ", tables));
         }
 
         void RefuseDevelopmentTree()
@@ -297,27 +222,18 @@ namespace HordesOfAzeroth.Launcher
             RefuseDevelopmentTree();
             Directory.CreateDirectory(m_folder.LauncherData);
             HashSet<string> done = CompletedSteps;
-            try
+            foreach (string step in Steps)
             {
-                foreach (string step in Steps)
+                if (done.Contains(step))
+                    continue;
+                progress.Report(new InstallProgress { Step = step });
+                switch (Array.IndexOf(Steps, step))
                 {
-                    if (done.Contains(step))
-                        continue;
-                    progress.Report(new InstallProgress { Step = step });
-                    switch (Array.IndexOf(Steps, step))
-                    {
-                        case 0: await DownloadAsync(await PackagesToFetchAsync(manifest, true, false, _ => { }), MissingThirdParty(manifest), progress, step, cancel); break;
-                        case 1: SetUpGame(manifest); break;
-                        case 2: await ReadMapsAsync(progress, step, cancel); break;
-                        case 3: await BuildSpellEffectsAsync(cancel); break;
-                        case 4: await EnsureDatabaseAsync(manifest, false, progress, step, cancel); break;
-                    }
-                    File.AppendAllLines(StateFile, new[] { step });
+                    case 0: await DownloadAsync(await PackagesToFetchAsync(manifest, true, false, _ => { }), MissingThirdParty(manifest), progress, step, cancel); break;
+                    case 1: SetUpGame(manifest); break;
+                    case 2: await BuildSpellEffectsAsync(cancel); break;
                 }
-            }
-            finally
-            {
-                await m_server.StopAsync();
+                File.AppendAllLines(StateFile, new[] { step });
             }
             FinishVersion();
         }
@@ -451,11 +367,7 @@ namespace HordesOfAzeroth.Launcher
 
         bool ThirdPartyInstalled(ThirdPartyEntry item)
         {
-            if (item.CopyTo != null)
-                return File.Exists(Path.Combine(m_folder.Root, item.CopyTo));
-            if (item.Name == "MariaDB")
-                return File.Exists(Path.Combine(m_folder.MariaDb, "bin", Platform.Exe("mariadbd")));
-            return false;
+            return item.CopyTo != null && File.Exists(Path.Combine(m_folder.Root, item.CopyTo));
         }
 
         public async Task<string> FetchAsync(string url, string sha256, Action<long> report, CancellationToken cancel)
@@ -661,7 +573,12 @@ namespace HordesOfAzeroth.Launcher
             "config/client-patches.json", "Logs/HordesOfAzerothClientFix.log",
         };
         static readonly string[] RetiredClientFolders = { "mods/wow_turbo" };
-        static readonly string[] RetiredPackages = { "client-fix", "client-runtime", "wow-turbo" };
+        // Packages no release ships any more (0.6 dropped the server and its world).
+        static readonly string[] RetiredPackages =
+        {
+            "client-fix", "client-runtime", "wow-turbo",
+            "server", "extractors", "config", "base-db", "migrations", "world-db",
+        };
 
         void RemoveRetiredClientFiles()
         {
@@ -697,46 +614,13 @@ namespace HordesOfAzeroth.Launcher
             }
         }
 
-        // The folder MapExtractor reads <folder>/Data from: the WoW folder, or (where file
-        // names are case-sensitive and the WoW folder's is "data") the game folder with a
-        // Data link to it, made in the game folder, never in a separate WoW folder.
-        string ExtractorInput()
-        {
-            string wow = m_folder.WowRoot ?? m_folder.Root;
-            if (Platform.IsWindows || Directory.Exists(Path.Combine(wow, "Data")) || !Directory.Exists(m_folder.Data))
-                return wow;
-            string link = Path.Combine(m_folder.Root, "Data");
-            if (!Directory.Exists(link))
-                Directory.CreateSymbolicLink(link, m_folder.WowIsSeparate ? m_folder.Data : Path.GetFileName(m_folder.Data));
-            return m_folder.Root;
-        }
-
-        async Task ReadMapsAsync(IProgress<InstallProgress> progress, string step, CancellationToken cancel)
-        {
-            string input = ExtractorInput();
-            string extractors = Path.Combine(m_folder.ServerRun, "Extractors");
-            Directory.CreateDirectory(Path.Combine(DataDir, "vmaps"));
-
-            progress.Report(new InstallProgress { Step = step, Detail = Loc.T("terrain and areas"), Fraction = 0.05 });
-            await RunToolAsync(Path.Combine(extractors, Platform.Exe("MapExtractor")), DataDir, cancel, "-i", Quote(input), "--silent");
-            string dbcTarget = Path.Combine(DataDir, "5875", "dbc");
-            Directory.CreateDirectory(Path.GetDirectoryName(dbcTarget));
-            await Folders.MoveAsync(Path.Combine(DataDir, "dbc"), dbcTarget, cancel);
-
-            progress.Report(new InstallProgress { Step = step, Detail = Loc.T("buildings and trees"), Fraction = 0.4 });
-            await Folders.DeleteAsync(Path.Combine(DataDir, "Buildings"), cancel);
-            await RunToolAsync(Path.Combine(extractors, Platform.Exe("VMapExtractor")), DataDir, cancel, "-d", Quote(m_folder.Data), "--silent");
-            progress.Report(new InstallProgress { Step = step, Detail = Loc.T("line of sight"), Fraction = 0.8 });
-            await RunToolAsync(Path.Combine(extractors, Platform.Exe("VMapAssembler")), DataDir, cancel, "Buildings", "vmaps", "--silent");
-            await Folders.DeleteAsync(Path.Combine(DataDir, "Buildings"), cancel);
-        }
-
         // Wild Cards: the addon's card icon table from this PC's SpellIcon.dbc
         // (CardIcons), in place of Hordes of Azeroth's spell effects patch.
         async Task BuildSpellEffectsAsync(CancellationToken cancel)
         {
             string root = m_folder.Root;
-            await Task.Run(() => CardIcons.Build(root), cancel);
+            string data = m_folder.Data;
+            await Task.Run(() => CardIcons.Build(root, data), cancel);
             MarkSpellEffectsBuilt();
         }
 
@@ -766,178 +650,5 @@ namespace HordesOfAzeroth.Launcher
                 return built == SpellEffectsKey;
             return false;
         }
-
-        bool MapsRead =>
-            HasFiles(Path.Combine(DataDir, "maps"), "*.map")
-            && HasFiles(Path.Combine(DataDir, "vmaps"), "*.vmtree")
-            && HasFiles(Path.Combine(DataDir, "5875", "dbc"), "*.dbc");
-
-        static bool HasFiles(string folder, string pattern) => Directory.Exists(folder) && Directory.EnumerateFiles(folder, pattern).Any();
-
-        async Task EnsureDatabaseAsync(Manifest manifest, bool reloadWorld, IProgress<InstallProgress> progress, string step, CancellationToken cancel)
-        {
-            if (!m_server.DatabaseExists)
-            {
-                ForgetApplied(WorldPackage);
-                progress.Report(new InstallProgress { Step = step, Detail = Loc.T("creating the database"), Fraction = 0.05, Fixing = true });
-                await m_server.CreateDatabaseFilesAsync();
-            }
-            await m_server.StartDatabaseOnlyAsync(cancel);
-            await m_server.RunSqlFileAsync(null, Path.Combine(m_folder.Config, "create-databases.sql"));
-            HashSet<string> tables = await TablesAsync();
-
-            string[,] imports =
-            {
-                { "realmd", "logon.sql", "account" },
-                { "logs", "logs.sql", "logs_characters" },
-                { "characters", "characters.sql", "characters" },
-                { "characters2", "characters.sql", "characters" },
-            };
-            for (int i = 0; i < imports.GetLength(0); i++)
-            {
-                string database = imports[i, 0];
-                if (tables.Contains(database + "." + imports[i, 2]))
-                    continue;
-                progress.Report(new InstallProgress { Step = step, Detail = Loc.T("creating {0}", database), Fraction = 0.1 + 0.15 * i, Fixing = true });
-                await m_server.RunSqlFileAsync(database, Path.Combine(SqlDir, imports[i, 1]));
-            }
-
-            if (reloadWorld || !await WorldLoadedAsync(tables))
-                await LoadWorldAsync(progress, step);
-
-            await ApplyMigrationsAsync(progress, step);
-            await EnsureRealmAndAccountAsync(manifest, progress, step, cancel);
-        }
-
-        async Task<HashSet<string>> TablesAsync()
-        {
-            string tables = await m_server.QueryAsync("information_schema", "SELECT CONCAT(TABLE_SCHEMA, '.', TABLE_NAME) FROM TABLES WHERE TABLE_SCHEMA IN ('realmd', 'logs', 'characters', 'characters2', 'mangos')");
-            return new HashSet<string>(Lines(tables), StringComparer.OrdinalIgnoreCase);
-        }
-
-        async Task<bool> WorldLoadedAsync(HashSet<string> tables)
-        {
-            if (!tables.Contains("mangos.migrations"))
-                return false;
-            if (AppliedPackages().TryGetValue(WorldPackage, out string loaded))
-                return loaded == InstalledHash(WorldPackage);
-            if (File.Exists(PendingVersion) || !File.Exists(WorldSql))
-                return false;
-            WorldDump dump = await Task.Run(() => WorldDump.Read(WorldSql));
-            if (dump.LastTable == null || !tables.Contains("mangos." + dump.LastTable))
-                return false;
-            HashSet<string> applied = new HashSet<string>(Lines(await m_server.QueryAsync("mangos", "SELECT id FROM migrations")));
-            if (!dump.Migrations.All(applied.Contains))
-                return false;
-            MarkApplied(WorldPackage);
-            return true;
-        }
-
-        async Task LoadWorldAsync(IProgress<InstallProgress> progress, string step)
-        {
-            if (!File.Exists(WorldSql))
-                throw new FileNotFoundException(Loc.T("The world database file (server/sql/world.sql) is missing. {0}", LocalServer.RepairAdvice), WorldSql);
-            progress.Report(new InstallProgress { Step = step, Detail = Loc.T("loading the world (about a minute)"), Fraction = 0.55, Fixing = true });
-            ForgetApplied(WorldPackage);
-            await m_server.RunSqlFileAsync(null, Path.Combine(m_folder.Config, "create-databases.sql"));
-            await ClearWorldDatabaseAsync();
-            await m_server.RunSqlFileAsync("mangos", WorldSql);
-            MarkApplied(WorldPackage);
-        }
-
-        public async Task ApplyMigrationsAsync(IProgress<InstallProgress> progress, string step)
-        {
-            string folder = Path.Combine(SqlDir, "migrations");
-            if (!Directory.Exists(folder))
-                return;
-            string query = string.Join(" UNION ALL ", MigrationDatabases.Values.SelectMany(d => d).Select(d => $"SELECT CONCAT('{d}.', id) FROM {d}.migrations"));
-            HashSet<string> applied = new HashSet<string>(Lines(await m_server.QueryAsync("realmd", query)));
-            foreach (string file in Directory.GetFiles(folder, "*.sql").OrderBy(f => Path.GetFileName(f), StringComparer.Ordinal))
-            {
-                string[] parts = Path.GetFileNameWithoutExtension(file).Split('_');
-                if (parts.Length != 2 || !MigrationDatabases.TryGetValue(parts[1], out string[] databases))
-                    continue;
-                foreach (string database in databases)
-                {
-                    if (applied.Contains(database + "." + parts[0]))
-                        continue;
-                    progress.Report(new InstallProgress { Step = step, Detail = Loc.T("applying updates to your characters"), Fraction = 0.75, Fixing = true });
-                    await m_server.RunSqlFileAsync(database, file);
-                }
-            }
-        }
-
-        async Task EnsureRealmAndAccountAsync(Manifest manifest, IProgress<InstallProgress> progress, string step, CancellationToken cancel)
-        {
-            string realm = manifest.RealmName.Replace("'", "''");
-            await m_server.QueryAsync("realmd", $"INSERT INTO realmlist (id, name, address, port) VALUES (1, '{realm}', '127.0.0.1', 8085) ON DUPLICATE KEY UPDATE name = '{realm}', address = '127.0.0.1', port = 8085");
-            await m_server.QueryAsync("realmd", $"INSERT INTO realmlist (id, name, address, port) VALUES (2, '{ClassRealmName}', '127.0.0.1', {ClassRealmPort}) ON DUPLICATE KEY UPDATE name = '{ClassRealmName}', address = '127.0.0.1', port = {ClassRealmPort}; " +
-                "INSERT IGNORE INTO realmcharacters (realmid, acctid, numchars) SELECT 2, id, 0 FROM account");
-            if (await PlayerAccountExistsAsync())
-                return;
-            progress.Report(new InstallProgress { Step = step, Detail = Loc.T("creating your account"), Fraction = 0.85, Fixing = true });
-            await m_server.StartAsync(new Progress<string>(_ => { }), cancel);
-            await m_server.RunConsoleAsync("account create player player");
-            // Wild Cards: this PC's own account hosts its world, with full GM powers there.
-            await m_server.RunConsoleAsync("account set gmlevel player 6");
-            bool created = await PlayerAccountExistsAsync();
-            await m_server.StopAsync();
-            if (!created)
-                throw new InvalidOperationException(Loc.T("The account couldn't be created. See server/logs/Server.log."));
-        }
-
-        async Task<bool> PlayerAccountExistsAsync() =>
-            (await m_server.QueryAsync("realmd", "SELECT COUNT(*) FROM account WHERE username = 'PLAYER'")).Trim() != "0";
-
-        static IEnumerable<string> Lines(string text) => text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
-
-        static async Task RunToolAsync(string exe, string workingDirectory, CancellationToken cancel, params string[] arguments)
-        {
-            if (!File.Exists(exe))
-                throw new FileNotFoundException(Loc.T("{0} is missing from the download.", Path.GetFileName(exe)));
-            ProcessStartInfo info = new ProcessStartInfo(exe, string.Join(" ", arguments))
-            {
-                WorkingDirectory = workingDirectory,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            Queue<string> lastLines = new Queue<string>();
-            DataReceivedEventHandler remember = (s, e) =>
-            {
-                if (string.IsNullOrWhiteSpace(e.Data) || e.Data.StartsWith("Processing"))
-                    return;
-                lock (lastLines)
-                {
-                    lastLines.Enqueue(e.Data.Trim());
-                    while (lastLines.Count > 3)
-                        lastLines.Dequeue();
-                }
-            };
-            using (Process process = Process.Start(info))
-            {
-                process.OutputDataReceived += remember;
-                process.ErrorDataReceived += remember;
-                process.BeginOutputReadLine();
-                process.BeginErrorReadLine();
-                process.StandardInput.Close();
-                using (cancel.Register(() => { try { process.Kill(); } catch (InvalidOperationException) { } }))
-                    while (!process.HasExited)
-                        await Task.Delay(200);
-                process.WaitForExit();
-                cancel.ThrowIfCancellationRequested();
-                if (process.ExitCode != 0)
-                {
-                    string said;
-                    lock (lastLines)
-                        said = string.Join(" / ", lastLines);
-                    throw new InvalidOperationException(Loc.T("{0} stopped with code {1}: {2}", Path.GetFileName(exe), process.ExitCode, said));
-                }
-            }
-        }
-
-        static string Quote(string text) => "\"" + text + "\"";
     }
 }

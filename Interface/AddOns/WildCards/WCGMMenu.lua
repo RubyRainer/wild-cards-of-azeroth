@@ -1,4 +1,4 @@
--- Wild Cards of Azeroth: the GM Menu, tabs in the lobby window (/wc gm, or
+-- Wild Cards of Azeroth: the GM Menu, tabs in its window (WCLobby.lua; /wc gm, or
 -- the GM Menu button in the Esc menu) for the host and co-hosts.
 --
 -- Everything is clicks: each tab is a column of actions, and an action opens a
@@ -1231,19 +1231,19 @@ function WC.ToggleGMMenu()
         WC.Print("The GM menu is for the host and co-hosts of this world.")
         return
     end
-    if window:IsShown() and tabs.selected and tabs.selected ~= "host" and tabs.selected ~= "join" then
+    if window:IsShown() then
         window:Hide()
     else
         WC.ShowLobby(FirstTab())
     end
 end
 
--- Esc menu: a GM Menu button under the Lobby one, shown for the host and co-hosts.
+-- Esc menu: a GM Menu button under Return to Game, shown for the host and co-hosts.
 local menuButton
-if GameMenuFrame and GameMenuButtonWildCardsLobby then
+if GameMenuFrame and GameMenuButtonContinue then
     menuButton = CreateFrame("Button", "GameMenuButtonWildCardsGM", GameMenuFrame, "GameMenuButtonTemplate")
     menuButton:SetText("Wild Cards GM Menu")
-    menuButton:SetPoint("TOP", GameMenuButtonWildCardsLobby, "BOTTOM", 0, -1)
+    menuButton:SetPoint("TOP", GameMenuButtonContinue, "BOTTOM", 0, -1)
     menuButton:SetScript("OnClick", function()
         HideUIPanel(GameMenuFrame)
         WC.ShowLobby(FirstTab())

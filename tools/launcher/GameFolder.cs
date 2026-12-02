@@ -9,8 +9,7 @@ namespace HordesOfAzeroth.Launcher
     {
         public string Root { get; }
 
-        // The World of Warcraft 1.12.1 folder the game and the server's maps read (WoW.exe
-        // and Data): Root itself when the launcher sits in (or below) a WoW folder, else
+        // The World of Warcraft 1.12.1 folder the game reads (WoW.exe and Data): Root itself when the launcher sits in (or below) a WoW folder, else
         // one found on this PC or chosen in the launcher, remembered in
         // WildCards\wow-folder.txt. Null until one is found. Wild Cards only reads it.
         public string WowRoot { get; private set; }
@@ -19,14 +18,10 @@ namespace HordesOfAzeroth.Launcher
         public string WowExe => GameFiles.Child(WowRoot ?? Root, "WoW.exe");
         string WowFolderFile => Path.Combine(LauncherData, "wow-folder.txt");
         public string Config => Path.Combine(Root, "config");
+        // Wild Cards 0.5's own world, removed by the 0.6 update (OldWorld).
         public string Server => Path.Combine(Root, "server");
-        public string ServerRun => Path.Combine(Server, "run");
-        public string ServerLogs => Path.Combine(Server, "logs");
-        public string MariaDb => Path.Combine(Server, "mariadb");
-        public string MariaDbData => Path.Combine(Server, "mariadb-data");
         public string LauncherData => Path.Combine(Root, "WildCards");
         public string VersionFile => Path.Combine(Root, "VERSION");
-        public string LatestVersionFile => Path.Combine(ServerRun, "latest-version.txt");
         public string ConfigWtf => Path.Combine(Root, "WTF", "Config.wtf");
         public string OldAccount => Path.Combine(Root, "WTF", "Account", "PLAYER");
         public string OldSavedVariables => Path.Combine(OldAccount, "SavedVariables");

@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Wild Cards of Azeroth: the lobby agent. Runs next to the game while you
-    play: hosts your world for friends (lobby code, gate, guest accounts,
-    kick/ban, co-hosts) and joins friends' worlds for the client. The launcher
-    starts it; tools\start-agent.ps1 starts it for development.
+    Wild Cards of Azeroth: the local agent. Runs next to the game while you
+    play and logs the game in to the Wild Cards server through the server's
+    tunnel. The launcher runs it inside itself; tools\start-agent.ps1 starts
+    this standalone copy for development.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -15,14 +15,5 @@
     <RootNamespace>WildCards.Agent</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Mono.Nat" Version="3.0.4" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- The server website's header art (LobbyServer). -->
-    <EmbeddedResource Include="..\launcher\art\background.jpg" LogicalName="WildCards.background.jpg" />
-  </ItemGroup>
 
 </Project>
