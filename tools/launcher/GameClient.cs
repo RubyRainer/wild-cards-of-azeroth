@@ -201,7 +201,7 @@ namespace HordesOfAzeroth.Launcher
         {
             ProcessStartInfo info = new ProcessStartInfo(m_folder.GameExe)
             {
-                WorkingDirectory = m_folder.Root,
+                WorkingDirectory = m_folder.ClientRoot,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

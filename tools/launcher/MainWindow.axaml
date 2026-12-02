@@ -152,6 +152,8 @@
                                           ToolTip.Tip="Saves the characters, gold, unlocks and settings of every account into one file." />
                                 <MenuItem x:Name="RestoreItem" Header="Restore a backup…" Click="RestoreItem_Click" />
                                 <Separator />
+                                <MenuItem x:Name="WowFolderItem" IsVisible="False" Header="World of Warcraft folder…" Click="WowFolderItem_Click"
+                                          ToolTip.Tip="The World of Warcraft 1.12.1 folder the game reads its maps, models and sounds from. Wild Cards only reads it, never changes it." />
                                 <MenuItem x:Name="RepairItem" Header="Repair the game…" Click="RepairItem_Click"
                                           ToolTip.Tip="Checks every game file, puts back the ones that are missing or damaged and reloads the world. Your characters and unlocks stay." />
                                 <MenuItem Header="Open AddOns folder" Click="OpenAddOns_Click"

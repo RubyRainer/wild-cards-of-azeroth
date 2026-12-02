@@ -125,6 +125,7 @@ namespace HordesOfAzeroth.Launcher
             text.AppendLine($"{Platform.SystemName}: {Environment.OSVersion.VersionString}, {(Environment.Is64BitOperatingSystem ? "64" : "32")}-bit");
             text.AppendLine($"Processors: {Environment.ProcessorCount}");
             text.AppendLine($"Game folder: {HideUserName(folder.Root)}");
+            text.AppendLine($"World of Warcraft folder: {(folder.WowRoot == null ? "not found" : HideUserName(folder.WowRoot))}");
             text.AppendLine($"Saved: {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz}");
             return text.ToString();
         }

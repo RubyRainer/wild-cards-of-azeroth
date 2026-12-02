@@ -73,9 +73,9 @@ You need:
 - your own **World of Warcraft 1.12.1, build 5875, English (enUS)**;
 - Windows 10 or 11 (64-bit) and a few GB of free space.
 
-1. Make a **copy** of your 1.12.1 game folder just for Wild Cards. Don't use one that has another mod or private server set up in it.
-2. Download `WildCards-<version>.zip` from the [latest release](https://github.com/RubyRainer/wild-cards-of-azeroth/releases/latest) and unzip it **into** that copy, so `WildCardsLauncher.exe` sits next to `WoW.exe`.
-3. Start `WildCardsLauncher.exe` and press **Install**. It builds the server's map data from your own game files, so the first install takes a while.
+1. Download `WildCards-<version>.zip` from the [latest release](https://github.com/RubyRainer/wild-cards-of-azeroth/releases/latest) and unzip it anywhere you like, for example `D:\Games\Wild Cards`. The game installs into that folder.
+2. Start `WildCardsLauncher.exe`. It finds your 1.12.1 game folder by itself; if it can't, press **Choose folder** and pick the folder with `WoW.exe`. Wild Cards only reads your game folder and never changes it, so you don't need a copy of it.
+3. Press **Install**. It builds the server's map data from your own game files, so the first install takes a while.
 4. Press **Play**.
 
 From then on, start the game with the launcher. It starts your server, then the game, and looks for updates on this repository's releases.
@@ -85,7 +85,7 @@ From then on, start the game with the launcher. It starts your server, then the 
 
 ## What's in this version, and what's next
 
-Version 0.5.0 adds a second realm, Wild Cards: Classes, where you play a class as in the original game and every level up deals your class's brand-new spells, with ultimates and effects of their own. Version 0.4.0 lets the host run their world as a server at their own web address, with a sign-up website, an admin page and joining by address, and turns the GM Menu into buttons, with co-hosts limited to the tabs you choose. Version 0.3.0 added monster affixes, card quests (Card Couriers, bounty boards and zone finales), Card Vendors with Sealed Card Packs, team cards and a party experience bonus, twenty more Wild Card abilities (summons, team auras, movement tricks and elemental combos), five more evolutions and a bonus pick bar at the level cap. Version 0.2.0 brought Heroes, talent cards, ultimates, sets and evolutions, Card Guardians, Shrines and Champions. The [changelog](CHANGELOG.md) has the details.
+Version 0.5.1 lets the game live in a folder of its own, beside your World of Warcraft 1.12.1 folder instead of inside it. Version 0.5.0 adds a second realm, Wild Cards: Classes, where you play a class as in the original game and every level up deals your class's brand-new spells, with ultimates and effects of their own. Version 0.4.0 lets the host run their world as a server at their own web address, with a sign-up website, an admin page and joining by address, and turns the GM Menu into buttons, with co-hosts limited to the tabs you choose. Version 0.3.0 added monster affixes, card quests (Card Couriers, bounty boards and zone finales), Card Vendors with Sealed Card Packs, team cards and a party experience bonus, twenty more Wild Card abilities (summons, team auras, movement tricks and elemental combos), five more evolutions and a bonus pick bar at the level cap. Version 0.2.0 brought Heroes, talent cards, ultimates, sets and evolutions, Card Guardians, Shrines and Champions. The [changelog](CHANGELOG.md) has the details.
 
 Planned, from the design: a Gurubashi wave arena, a lobby stats board, and more Wild Card abilities and evolutions.
 

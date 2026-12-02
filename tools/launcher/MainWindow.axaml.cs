@@ -87,7 +87,7 @@ namespace HordesOfAzeroth.Launcher
             Opened += OnOpened;
             Closing += OnClosing;
             Closed += (s, e) => m_closed = true;
-            Program.ShowRequested += () => Dispatcher.UIThread.Post(ShowFromTray);
+            Program.LaunchRequested += startServer => Dispatcher.UIThread.Post(() => OnLaunchRequested(startServer));
         }
 
         IBrush Brush(string key) => (IBrush)Application.Current.FindResource(key);
@@ -243,8 +243,7 @@ namespace HordesOfAzeroth.Launcher
             m_trayQuit = new NativeMenuItem(Loc.T("Quit"));
             m_trayQuit.Click += (s, e) => QuitFromTray();
             AddServerTrayItems(menu);
-            if (!ServerOnly)
-                menu.Items.Add(m_trayOpen);
+            menu.Items.Add(m_trayOpen);
             menu.Items.Add(m_trayQuit);
             m_tray = new TrayIcon
             {
@@ -259,7 +258,7 @@ namespace HordesOfAzeroth.Launcher
 
         public void ShowFromTray()
         {
-            if (m_shuttingDown || m_closed || ServerOnly)
+            if (m_shuttingDown || m_closed)
                 return;
             Show();
             if (WindowState == WindowState.Minimized)
@@ -283,7 +282,7 @@ namespace HordesOfAzeroth.Launcher
                 await Dialog.TellAsync(this, Loc.T("Close the game first. The launcher keeps the game's server running until then."));
                 return;
             }
-            if (m_serverRunning && !ServerOnly)
+            if (m_serverRunning)
             {
                 ShowFromTray();
                 int online = m_lobby?.Host.ConnectedCount ?? 0;
@@ -411,15 +410,25 @@ namespace HordesOfAzeroth.Launcher
             if (m_state == LauncherState.Starting || m_state == LauncherState.Playing || m_state == LauncherState.Stopping || m_state == LauncherState.Installing)
                 return;
 
+            WowFolderItem.IsVisible = !m_folder.IsDevelopmentTree && (m_folder.WowIsSeparate || !m_folder.HasClient);
             if (!m_folder.HasClient)
             {
-                SetState(LauncherState.Missing, Loc.T("Can't find World of Warcraft"), Loc.T("Put the launcher in your World of Warcraft 1.12.1 folder, next to WoW.exe."));
+                SetState(LauncherState.Missing, Loc.T("Can't find World of Warcraft"), Loc.T("Choose your World of Warcraft 1.12.1 folder, the one with WoW.exe. Wild Cards only reads it."));
+                OfferWowFolderChoice();
+                return;
+            }
+            if (m_folder.IsDevelopmentTree)
+            {
+                ShowDevelopmentState();
                 return;
             }
             if (!IsInstalled())
             {
                 if (!Installer.IsStockClient(m_folder))
+                {
                     SetState(LauncherState.Missing, Loc.T("This client can't be used"), Loc.T("Wild Cards of Azeroth needs the English World of Warcraft 1.12.1 (build 5875) WoW.exe."));
+                    OfferWowFolderChoice();
+                }
                 else if (m_installer.IsComplete)
                     SetState(LauncherState.NotInstalled, Loc.T("Some game files are missing"), Loc.T("press Repair to put them back"));
                 else if (m_installer.CompletedSteps.Count > 0)
@@ -438,8 +447,61 @@ namespace HordesOfAzeroth.Launcher
             ShowBackgroundProgress();
         }
 
+        // A development checkout (play.bat's folder, and a server run from it) is built, not
+        // installed: Play uses the client and server built there, on the world its server runs.
+        // The launcher never installs, updates or builds over it.
+        void ShowDevelopmentState()
+        {
+            if (!File.Exists(m_folder.GameExe) || !File.Exists(Path.Combine(m_folder.ServerRun, Platform.Exe("mangosd"))))
+                SetState(LauncherState.Missing, Loc.T("Build the game first"), Loc.T("This folder is a source checkout: build the client and the server (see BUILDING.md)."));
+            else
+                SetState(LauncherState.Ready, Loc.T("Ready to play"), m_serverRunning ? Loc.T("on your server, {0}", ServerAddress) : Loc.T("from the source checkout"));
+        }
+
+        // No usable World of Warcraft found: the main button picks the folder.
+        void OfferWowFolderChoice()
+        {
+            if (m_folder.IsDevelopmentTree)
+                return;
+            PrimaryButton.Content = Loc.T("Choose folder…");
+            PrimaryButton.IsEnabled = true;
+        }
+
+        // The game can live in a folder of its own; it reads World of Warcraft 1.12.1 from
+        // wherever that is (GameFolder.WowRoot).
+        async Task ChooseWowFolderAsync()
+        {
+            if (m_folder.IsDevelopmentTree || (m_state != LauncherState.Missing && m_state != LauncherState.NotInstalled && m_state != LauncherState.Ready && m_state != LauncherState.UpdateAvailable))
+                return;
+            IStorageFolder start = m_folder.WowRoot != null ? await StorageProvider.TryGetFolderFromPathAsync(m_folder.WowRoot) : null;
+            IReadOnlyList<IStorageFolder> picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = Loc.T("Choose your World of Warcraft 1.12.1 folder"),
+                AllowMultiple = false,
+                SuggestedStartLocation = start,
+            });
+            string path = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+            if (string.IsNullOrEmpty(path))
+                return;
+            string problem = m_folder.UseWowFolder(path);
+            if (problem != null)
+            {
+                ShowProblem(Loc.T("That folder can't be used"), problem);
+                return;
+            }
+            LauncherLog.Write(m_folder, "World of Warcraft folder: " + m_folder.WowRoot);
+            ClientFonts.Load(m_folder);
+            TitleText.FontFamily = ClientFonts.Title;
+            Tagline.FontFamily = ClientFonts.Body;
+            RefreshState();
+        }
+
+        async void WowFolderItem_Click(object sender, RoutedEventArgs e) => await ChooseWowFolderAsync();
+
         bool IsInstalled()
         {
+            if (m_folder.IsDevelopmentTree)
+                return false;
             if (m_folder.InstalledVersion == null || !File.Exists(m_folder.GameExe) || !File.Exists(Path.Combine(m_folder.ServerRun, Platform.Exe("mangosd"))))
                 return false;
             bool installedByLauncher = File.Exists(Path.Combine(m_folder.LauncherData, "install-steps.txt"));
@@ -719,6 +781,8 @@ namespace HordesOfAzeroth.Launcher
                 await RepairAsync(false);
             else if (m_state == LauncherState.NotInstalled)
                 await InstallAsync();
+            else if (m_state == LauncherState.Missing && !m_folder.IsDevelopmentTree)
+                await ChooseWowFolderAsync();
         }
 
         async Task InstallAsync()

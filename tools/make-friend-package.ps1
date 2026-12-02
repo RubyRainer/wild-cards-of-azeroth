@@ -193,14 +193,19 @@ Copy-Item (Join-Path $RepoRoot 'THIRD-PARTY-NOTICES.md') (Join-Path $release 'TH
 Wild Cards of Azeroth $Version
 ==============================
 
-You need your own World of Warcraft 1.12.1 (build 5875) game folder.
+You need your own World of Warcraft 1.12.1 (build 5875, English) game folder.
+Wild Cards only reads it and never changes it, so you don't need a copy of it.
 
-1. Make a COPY of your World of Warcraft 1.12.1 folder for Wild Cards
-   (don't use one that has another mod or private server set up in it).
-2. Unzip this download INTO that copy, so WildCardsLauncher.exe sits next to WoW.exe.
-3. Double-click WildCardsLauncher.exe and click Install. It sets everything up
-   from your own game files (the first install takes a while: it reads the maps).
+1. Unzip this download anywhere you like, for example D:\Games\Wild Cards.
+   The game installs into this folder, so keep it.
+2. Double-click WildCardsLauncher.exe. It finds your World of Warcraft 1.12.1
+   folder by itself. If it can't, click Choose folder and pick the folder with WoW.exe.
+3. Click Install. It sets everything up from your own game files
+   (the first install takes a while: it reads the maps).
 4. Click Play.
+
+Already playing with the launcher inside your WoW folder? Nothing changes: keep
+starting it from there.
 
 Playing with friends: in game press Esc > Wild Cards Lobby.
   - Host my world: gives you a code to send your friends. You get GM powers in your world.

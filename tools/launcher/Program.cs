@@ -16,7 +16,11 @@ namespace HordesOfAzeroth.Launcher
 
         static Mutex s_single;
 
-        public static event Action ShowRequested;
+        // Another launcher was started while this one runs; true when it was started
+        // with --server (the desktop icon), to start the server.
+        public static event Action<bool> LaunchRequested;
+
+        const string StartServerRequest = "server";
 
         // Started at Windows sign-in to run the server (ServerMode.cs): stay in the tray.
         public static bool StartedForServer { get; private set; }
@@ -41,8 +45,7 @@ namespace HordesOfAzeroth.Launcher
             s_single = new Mutex(true, InstanceName, out bool first);
             if (!first && !OwnAfterRestart())
             {
-                if (!StartedForServer)
-                    AskRunningLauncherToShow();
+                AskRunningLauncher(StartedForServer ? StartServerRequest : "show");
                 return 0;
             }
             AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashReports.RecordLauncherCrash(e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString()));
@@ -81,14 +84,20 @@ namespace HordesOfAzeroth.Launcher
             }
         }
 
-        static void AskRunningLauncherToShow()
+        // One line, "show" or "server". Older launchers connect and write nothing, which
+        // means show.
+        static void AskRunningLauncher(string request)
         {
             try
             {
                 using (NamedPipeClientStream pipe = new NamedPipeClientStream(".", ShowPipe, PipeDirection.Out))
+                {
                     pipe.Connect(ShowConnectMs);
+                    using (StreamWriter writer = new StreamWriter(pipe))
+                        writer.WriteLine(request);
+                }
             }
-            catch (Exception e) when (e is TimeoutException || e is IOException)
+            catch (Exception e) when (e is TimeoutException || e is IOException || e is ObjectDisposedException)
             {
             }
         }
@@ -101,10 +110,22 @@ namespace HordesOfAzeroth.Launcher
                 {
                     try
                     {
-                        using (NamedPipeServerStream pipe = new NamedPipeServerStream(ShowPipe, PipeDirection.In, 1))
+                        using (NamedPipeServerStream pipe = new NamedPipeServerStream(ShowPipe, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
                         {
                             await pipe.WaitForConnectionAsync();
-                            ShowRequested?.Invoke();
+                            string request = null;
+                            using (StreamReader reader = new StreamReader(pipe))
+                            using (CancellationTokenSource timeout = new CancellationTokenSource(ShowConnectMs))
+                            {
+                                try
+                                {
+                                    request = await reader.ReadLineAsync(timeout.Token);
+                                }
+                                catch (OperationCanceledException)
+                                {
+                                }
+                            }
+                            LaunchRequested?.Invoke(request?.Trim() == StartServerRequest);
                         }
                     }
                     catch (IOException)

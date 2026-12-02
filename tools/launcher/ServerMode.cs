@@ -30,10 +30,24 @@ namespace HordesOfAzeroth.Launcher
 
         AgentOptions TunnelOptions => new AgentOptions { Root = m_folder.Root };
 
-        // A development checkout (play.bat starts the game) run with --server:
-        // the launcher is only the server's tray icon, with no window (its window
-        // would offer to install over the checkout).
+        // A development checkout run with --server: the launcher starts as the
+        // server's tray icon and skips the update checks and background builds
+        // (the checkout is built, not installed). Its window, from the tray or the
+        // desktop icon, plays on that server (ShowDevelopmentState).
         bool ServerOnly => Program.StartedForServer && m_folder.IsDevelopmentTree;
+
+        // Another launcher was started while this one runs (it exits): a plain start
+        // opens this window; --server (the desktop icon) starts the server if it's
+        // stopped, else opens this window.
+        async void OnLaunchRequested(bool startServer)
+        {
+            if (startServer && !m_serverRunning && !m_serverBusy && ServerSetUp)
+            {
+                await StartServerModeAsync(true);
+                return;
+            }
+            ShowFromTray();
+        }
 
         bool CanRunServer =>
             m_state == LauncherState.Ready || m_state == LauncherState.UpdateAvailable || m_state == LauncherState.Playing
@@ -140,6 +154,7 @@ namespace HordesOfAzeroth.Launcher
             {
                 m_serverBusy = false;
                 ShowServerState();
+                RefreshState();
             }
         }
 
@@ -165,17 +180,13 @@ namespace HordesOfAzeroth.Launcher
                 m_serverRunning = false;
                 m_serverBusy = false;
                 ShowServerState();
+                RefreshState();
             }
         }
 
         async Task AskToStopServerAsync()
         {
             int online = m_lobby?.Host.ConnectedCount ?? 0;
-            if (ServerOnly)
-            {
-                await StopServerModeAsync();
-                return;
-            }
             ShowFromTray();
             string question = online > 0
                 ? Loc.T("Stop the server? {0} friends are playing on it and will be sent home.", online)
@@ -268,7 +279,7 @@ namespace HordesOfAzeroth.Launcher
             if (!setUp)
                 return;
             ServerItem.Header = Loc.T("Run my world as a server ({0})", ServerAddress);
-            ServerItem.IsChecked = m_settings.ServerMode;
+            ServerItem.IsChecked = m_settings.ServerMode || m_serverRunning;
             StartupItem.IsChecked = m_settings.ServerAtStartup;
             if (m_trayStartup != null)
                 m_trayStartup.IsChecked = m_settings.ServerAtStartup;

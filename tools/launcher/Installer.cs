@@ -115,9 +115,10 @@ namespace HordesOfAzeroth.Launcher
 
         public bool IsComplete => Steps.All(CompletedSteps.Contains);
 
-        public static bool IsStockClient(GameFolder folder)
+        public static bool IsStockClient(GameFolder folder) => IsStockClientExe(folder.WowExe);
+
+        public static bool IsStockClientExe(string exe)
         {
-            string exe = folder.WowExe;
             if (!File.Exists(exe))
                 return false;
             using (MD5 md5 = MD5.Create())
@@ -642,7 +643,8 @@ namespace HordesOfAzeroth.Launcher
         void RemoveRetiredPatch()
         {
             Dictionary<string, string> applied = AppliedPackages();
-            if (m_folder.IsDevelopmentTree || !Directory.Exists(m_folder.Data) || applied.ContainsKey(RetiredPatchApplied))
+            // A WoW folder apart from the game's is only read, never changed.
+            if (m_folder.IsDevelopmentTree || m_folder.WowIsSeparate || !Directory.Exists(m_folder.Data) || applied.ContainsKey(RetiredPatchApplied))
                 return;
             string retired = GameFiles.Child(m_folder.Data, Kit.RetiredPatchName);
             if (File.Exists(retired))
@@ -695,22 +697,28 @@ namespace HordesOfAzeroth.Launcher
             }
         }
 
-        void GiveExtractorsTheirDataFolder()
+        // The folder MapExtractor reads <folder>/Data from: the WoW folder, or (where file
+        // names are case-sensitive and the WoW folder's is "data") the game folder with a
+        // Data link to it, made in the game folder, never in a separate WoW folder.
+        string ExtractorInput()
         {
-            string expected = Path.Combine(m_folder.Root, "Data");
-            if (Platform.IsWindows || Directory.Exists(expected) || !Directory.Exists(m_folder.Data))
-                return;
-            Directory.CreateSymbolicLink(expected, Path.GetFileName(m_folder.Data));
+            string wow = m_folder.WowRoot ?? m_folder.Root;
+            if (Platform.IsWindows || Directory.Exists(Path.Combine(wow, "Data")) || !Directory.Exists(m_folder.Data))
+                return wow;
+            string link = Path.Combine(m_folder.Root, "Data");
+            if (!Directory.Exists(link))
+                Directory.CreateSymbolicLink(link, m_folder.WowIsSeparate ? m_folder.Data : Path.GetFileName(m_folder.Data));
+            return m_folder.Root;
         }
 
         async Task ReadMapsAsync(IProgress<InstallProgress> progress, string step, CancellationToken cancel)
         {
-            GiveExtractorsTheirDataFolder();
+            string input = ExtractorInput();
             string extractors = Path.Combine(m_folder.ServerRun, "Extractors");
             Directory.CreateDirectory(Path.Combine(DataDir, "vmaps"));
 
             progress.Report(new InstallProgress { Step = step, Detail = Loc.T("terrain and areas"), Fraction = 0.05 });
-            await RunToolAsync(Path.Combine(extractors, Platform.Exe("MapExtractor")), DataDir, cancel, "-i", Quote(m_folder.Root), "--silent");
+            await RunToolAsync(Path.Combine(extractors, Platform.Exe("MapExtractor")), DataDir, cancel, "-i", Quote(input), "--silent");
             string dbcTarget = Path.Combine(DataDir, "5875", "dbc");
             Directory.CreateDirectory(Path.GetDirectoryName(dbcTarget));
             await Folders.MoveAsync(Path.Combine(DataDir, "dbc"), dbcTarget, cancel);
