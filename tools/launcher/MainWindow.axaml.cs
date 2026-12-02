@@ -58,6 +58,7 @@ namespace HordesOfAzeroth.Launcher
         int m_notePage;
         bool m_quitting;
         bool m_closed;
+        bool m_setUp;
         bool m_askingToClose;
         bool m_shuttingDown;
         CancellationTokenSource m_installCancel;
@@ -94,6 +95,15 @@ namespace HordesOfAzeroth.Launcher
 
         async void OnOpened(object sender, EventArgs e)
         {
+            // Avalonia raises Opened every time the window is shown again from the tray: the
+            // launcher sets itself up once (else a server started at sign-in hid its window
+            // again at once, and each showing added another update check).
+            if (m_setUp)
+            {
+                RefreshState();
+                return;
+            }
+            m_setUp = true;
             Installer.RemoveOldLauncher();
             ClientFonts.Load(m_folder);
             TitleText.FontFamily = ClientFonts.Title;
