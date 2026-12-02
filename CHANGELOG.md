@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 ### A quest helper, built in
 - **Your quests on the right of the screen.** Under the minimap, every quest in your log with what's left to do, nearest first, each with a number. Click a quest to point the arrow at it, shift-click to hide it (shift-click it in the quest log to bring it back), right-click to open it in the quest log. It replaces the old quest watch; `/wc quests` hides or shows it.
